@@ -7,7 +7,12 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "SmartCart uses your location to find the best grocery prices near you.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "SmartCart uses your location to find the best grocery prices near you."
+      },
+      "bundleIdentifier": "com.anonymous.grocery-compare"
     },
     "android": {
       "adaptiveIcon": {
@@ -16,10 +21,22 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SmartCart uses your location to find the best grocery prices near you."
+        }
+      ]
+    ]
   }
 }

@@ -54,7 +54,12 @@ import {
   History,
   Crown,
   Wallet,
+  Eye,
+  EyeOff,
+  Mail,
+  Lock,
 } from 'lucide-react-native';
+import { supabase } from './src/supabase';
 import { GroceryItem, PINCODES, STORES } from './src/mockData';
 import { CartItem, optimizeSplitCart, optimizeSingleStores } from './src/components/SmartOptimizer';
 import {
@@ -215,6 +220,286 @@ function Sparkline({ data, color }: { data: number[]; color: string }) {
   );
 }
 
+// ─── Login Screen ──────────────────────────────────────────────────────────
+function LoginScreen({ onLogin, compact = false }: { onLogin: (name: string, email: string) => void; compact?: boolean }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const cardOpacity   = useRef(new Animated.Value(0)).current;
+  const cardTranslate = useRef(new Animated.Value(40)).current;
+  const logoScale     = useRef(new Animated.Value(0.6)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(logoScale,     { toValue: 1, friction: 5, useNativeDriver: true }),
+      Animated.timing(cardOpacity,   { toValue: 1, duration: 500, delay: 300, useNativeDriver: true }),
+      Animated.spring(cardTranslate, { toValue: 0, friction: 7,  delay: 300, useNativeDriver: true }),
+    ]).start();
+  }, []);
+
+  const DEMO_EMAIL    = 'demo@smartcart.in';
+  const DEMO_PASSWORD = 'smartcart123';
+
+  const handleSubmit = useCallback(async () => {
+    setError('');
+    if (!email.trim() || !password.trim() || (isSignUp && !name.trim())) {
+      setError('Please fill in all fields.');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    setLoading(true);
+
+    if (isSignUp) {
+      if (!/^[^@]+@[^@]+\.[^@]+$/.test(email)) {
+        setError('Enter a valid email address.');
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        setLoading(false);
+        return;
+      }
+      
+      const { data, error: supaError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password: password.trim(),
+        options: {
+          data: { full_name: name.trim() },
+        },
+      });
+
+      setLoading(false);
+
+      if (supaError) {
+        setError(supaError.message);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        return;
+      }
+      
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // Supabase auto-signs in on sign up if email confirmation is off.
+      // The onAuthStateChange listener in App will handle the rest.
+      
+    } else {
+      // Sign In
+      const { data, error: supaError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password: password.trim(),
+      });
+
+      setLoading(false);
+
+      if (supaError) {
+        setError(supaError.message);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        return;
+      }
+
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // The onAuthStateChange listener in App will handle setting isLoggedIn.
+    }
+  }, [email, password, name, isSignUp]);
+
+  const formContent = (
+    <Animated.View style={[
+      loginStyles.card,
+      compact && { backgroundColor: 'transparent', borderWidth: 0, padding: 16 },
+      { opacity: cardOpacity, transform: [{ translateY: cardTranslate }] }
+    ]}>
+      {/* Mode toggle */}
+      <View style={loginStyles.toggleRow}>
+        {(['Sign In', 'Sign Up'] as const).map((mode, i) => {
+          const active = (mode === 'Sign In') === !isSignUp;
+          return (
+            <TouchableOpacity
+              key={mode}
+              style={[loginStyles.toggleBtn, active && loginStyles.toggleBtnActive]}
+              onPress={() => { Haptics.selectionAsync(); setIsSignUp(i === 1); setError(''); }}
+              activeOpacity={0.8}
+            >
+              <Text style={[loginStyles.toggleText, active && loginStyles.toggleTextActive]}>{mode}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {/* Name field (sign up only) */}
+      {isSignUp && (
+        <View style={loginStyles.inputWrap}>
+          <User size={16} color="#4B5563" style={{ marginRight: 10 }} />
+          <TextInput
+            style={loginStyles.input}
+            placeholder="Full name"
+            placeholderTextColor="#4B5563"
+            value={name}
+            onChangeText={setName}
+            autoCapitalize="words"
+            returnKeyType="next"
+          />
+        </View>
+      )}
+
+      {/* Email */}
+      <View style={loginStyles.inputWrap}>
+        <Mail size={16} color="#4B5563" style={{ marginRight: 10 }} />
+        <TextInput
+          style={loginStyles.input}
+          placeholder="Email address"
+          placeholderTextColor="#4B5563"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          returnKeyType="next"
+        />
+      </View>
+
+      {/* Password */}
+      <View style={loginStyles.inputWrap}>
+        <Lock size={16} color="#4B5563" style={{ marginRight: 10 }} />
+        <TextInput
+          style={[loginStyles.input, { flex: 1 }]}
+          placeholder="Password"
+          placeholderTextColor="#4B5563"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPw}
+          returnKeyType="done"
+          onSubmitEditing={handleSubmit}
+        />
+        <TouchableOpacity onPress={() => setShowPw((p) => !p)} activeOpacity={0.7}>
+          {showPw ? <EyeOff size={16} color="#4B5563" /> : <Eye size={16} color="#4B5563" />}
+        </TouchableOpacity>
+      </View>
+
+      {/* Error */}
+      {!!error && (
+        <View style={loginStyles.errorBox}>
+          <Text style={loginStyles.errorText}>{error}</Text>
+        </View>
+      )}
+
+      {/* Demo autofill hint */}
+      {!isSignUp && (
+        <TouchableOpacity
+          onPress={() => { setEmail(DEMO_EMAIL); setPassword(DEMO_PASSWORD); }}
+          activeOpacity={0.7}
+        >
+          <Text style={loginStyles.demoHint}>Tap to autofill demo · demo@smartcart.in</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Submit */}
+      <TouchableOpacity
+        style={[loginStyles.submitBtn, loading && { opacity: 0.7 }]}
+        onPress={handleSubmit}
+        activeOpacity={0.85}
+        disabled={loading}
+      >
+        <Text style={loginStyles.submitText}>
+          {loading ? 'Please wait…' : isSignUp ? 'Create Account 🚀' : 'Sign In →'}
+        </Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+
+  if (compact) {
+    return <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>{formContent}</View>;
+  }
+
+  return (
+    <View style={loginStyles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#020510" />
+
+      {/* Background glow blobs */}
+      <View style={loginStyles.glowTop} />
+      <View style={loginStyles.glowBottom} />
+
+      {/* Logo */}
+      <Animated.View style={[loginStyles.logoWrap, { transform: [{ scale: logoScale }] }]}>
+        <View style={loginStyles.logoRing}>
+          <ShoppingCart size={36} color="#38BDF8" />
+        </View>
+        <Text style={loginStyles.logoTitle}>SmartCart</Text>
+        <Text style={loginStyles.logoSub}>Compare. Save. Repeat.</Text>
+      </Animated.View>
+
+      {formContent}
+
+      <Text style={loginStyles.footer}>SmartCart · Grocery Price Intelligence</Text>
+    </View>
+  );
+}
+
+const loginStyles = StyleSheet.create({
+  container: {
+    flex: 1, backgroundColor: '#020510',
+    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  glowTop: {
+    position: 'absolute', top: -120, right: -80,
+    width: 320, height: 320, borderRadius: 160,
+    backgroundColor: 'rgba(56,189,248,0.12)',
+  },
+  glowBottom: {
+    position: 'absolute', bottom: -100, left: -80,
+    width: 280, height: 280, borderRadius: 140,
+    backgroundColor: 'rgba(167,139,250,0.10)',
+  },
+  logoWrap: { alignItems: 'center', marginBottom: 36 },
+  logoRing: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: 'rgba(56,189,248,0.1)',
+    borderWidth: 2, borderColor: 'rgba(56,189,248,0.35)',
+    justifyContent: 'center', alignItems: 'center',
+    marginBottom: 12,
+    shadowColor: '#38BDF8', shadowOpacity: 0.4, shadowRadius: 16, elevation: 8,
+  },
+  logoTitle: { fontSize: 28, fontWeight: '900', color: '#ffffff', letterSpacing: -0.5 },
+  logoSub: { fontSize: 13, color: '#4B5563', marginTop: 4, fontWeight: '500' },
+  card: {
+    width: '100%',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 24, borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.15)',
+    padding: 24, gap: 14,
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, elevation: 12,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 12, padding: 4, marginBottom: 4,
+  },
+  toggleBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
+  toggleBtnActive: { backgroundColor: 'rgba(56,189,248,0.15)', borderWidth: 1, borderColor: 'rgba(56,189,248,0.3)' },
+  toggleText: { fontSize: 14, fontWeight: '600', color: '#4B5563' },
+  toggleTextActive: { color: '#38BDF8', fontWeight: '800' },
+  inputWrap: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 14, paddingVertical: 14,
+  },
+  input: { flex: 1, color: '#ffffff', fontSize: 15, fontWeight: '500', padding: 0 },
+  errorBox: {
+    backgroundColor: 'rgba(239,68,68,0.1)', borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderWidth: 1, borderColor: 'rgba(239,68,68,0.25)',
+  },
+  errorText: { color: '#EF4444', fontSize: 13, fontWeight: '600' },
+  demoHint: { color: '#4B5563', fontSize: 11, textAlign: 'center', fontWeight: '500', textDecorationLine: 'underline' },
+  submitBtn: {
+    backgroundColor: '#38BDF8', borderRadius: 14,
+    paddingVertical: 16, alignItems: 'center', marginTop: 4,
+    shadowColor: '#38BDF8', shadowOpacity: 0.35, shadowRadius: 12, elevation: 6,
+  },
+  submitText: { color: '#020510', fontSize: 16, fontWeight: '900', letterSpacing: 0.2 },
+  footer: { color: '#1E293B', fontSize: 11, marginTop: 32, fontWeight: '500' },
+});
+
 // ─── Splash Screen ─────────────────────────────────────────────────────
 function SplashScreen({ onDone }: { onDone: () => void }) {
   const scale = useRef(new Animated.Value(0.4)).current;
@@ -251,7 +536,12 @@ function SplashScreen({ onDone }: { onDone: () => void }) {
 
 // ─── MAIN APP ────────────────────────────────────────────────────────────
 export default function App() {
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash]      = useState(true);
+  const [isLoggedIn, setIsLoggedIn]       = useState(false);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [showAuthModal, setShowAuthModal] = useState(false);  // soft-gate login prompt
+  const [welcomeToast, setWelcomeToast]   = useState<string | null>(null); // post-login toast
+  const [currentUser, setCurrentUser] = useState<{ name: string; email: string } | null>(null);
   const [selectedPincode, setSelectedPincode] = useState(PINCODES[0]);
   const { locState, requestLocation } = useUserLocation();
   const [searchQuery, setSearchQuery] = useState('');
@@ -281,6 +571,8 @@ export default function App() {
   const [profileTab, setProfileTab] = useState<'overview' | 'activity' | 'settings'>('overview');
   const [achievementToast, setAchievementToast] = useState<{ label: string; desc: string; icon: string; unlocked: boolean } | null>(null);
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
+  const [savingsGoal, setSavingsGoal] = useState(500);   // user-adjustable weekly goal
+  const [goalSet, setGoalSet] = useState(false);          // if user ever tapped +/-
 
   // ─ Profile animation ───────────────────────────────────────────
   const profileSlideAnim = useRef(new Animated.Value(0)).current;
@@ -292,6 +584,10 @@ export default function App() {
   const achievementToastAnim = useRef(new Animated.Value(0)).current;
   const achievementToastSlide = useRef(new Animated.Value(40)).current;
   const avatarBounce = useRef(new Animated.Value(1)).current;
+  const sparkleAnim      = useRef(new Animated.Value(0)).current;
+  const goalPulse        = useRef(new Animated.Value(1)).current;
+  const welcomeToastAnim = useRef(new Animated.Value(0)).current; // opacity
+  const welcomeToastSlide = useRef(new Animated.Value(-60)).current; // slide from top
 
   // ─ Live data state ─────────────────────────────────────────────
   const [allProducts, setAllProducts] = useState<GroceryItem[]>([]);
@@ -338,6 +634,52 @@ export default function App() {
     loadProducts();
     loadFlashDeals();
   }, [loadProducts, loadFlashDeals]);
+
+  // Auth initialization
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        setIsLoggedIn(true);
+        const name = session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'User';
+        setCurrentUser({ name, email: session.user.email! });
+        setProfileName(name);
+      }
+      setIsAuthLoading(false);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session) {
+        setIsLoggedIn(true);
+        const name = session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'User';
+        setCurrentUser({ name, email: session.user.email! });
+        setProfileName(name);
+
+        // Only show welcome toast on actual sign-in, not on session restore
+        if (event === 'SIGNED_IN') {
+          setShowAuthModal(false);
+          const firstName = name.split(' ')[0];
+          setWelcomeToast(`Welcome back, ${firstName}! 👋`);
+          welcomeToastAnim.setValue(0);
+          welcomeToastSlide.setValue(-60);
+          Animated.parallel([
+            Animated.timing(welcomeToastAnim,  { toValue: 1, duration: 300, useNativeDriver: true }),
+            Animated.spring(welcomeToastSlide, { toValue: 0, friction: 7, useNativeDriver: true }),
+          ]).start();
+          setTimeout(() => {
+            Animated.parallel([
+              Animated.timing(welcomeToastAnim,  { toValue: 0, duration: 250, useNativeDriver: true }),
+              Animated.timing(welcomeToastSlide, { toValue: -60, duration: 200, useNativeDriver: true }),
+            ]).start(() => setWelcomeToast(null));
+          }, 2800);
+        }
+      } else {
+        setIsLoggedIn(false);
+        setCurrentUser(null);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   // 60-second auto-poll
   useEffect(() => {
@@ -458,6 +800,13 @@ export default function App() {
   }, [cart, optimizationStrategy, splitCartResults, singleStoreResults, cheapestSingleStore]);
 
   const handleCheckout = () => {
+    // Gate: must be signed in to place an order
+    if (!isLoggedIn) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setIsCartModalVisible(false);
+      setShowAuthModal(true);
+      return;
+    }
     setTotalSaved((prev) => prev + orderSavings);
     setOrderCount((prev) => prev + 1);
     Alert.alert(
@@ -521,6 +870,25 @@ export default function App() {
     }, 2500);
   }, []);
 
+  // Avatar long-press → sparkle burst
+  const longPressAvatar = useCallback(() => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    sparkleAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(sparkleAnim, { toValue: 1, duration: 400, useNativeDriver: true }),
+      Animated.timing(sparkleAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
+    ]).start();
+  }, [sparkleAnim]);
+
+  // Savings-goal adjust with pulse animation
+  const adjustGoal = useCallback((delta: number) => {
+    Haptics.selectionAsync();
+    setSavingsGoal(prev => Math.max(100, prev + delta));
+    setGoalSet(true);
+    goalPulse.setValue(0.85);
+    Animated.spring(goalPulse, { toValue: 1, friction: 4, useNativeDriver: true }).start();
+  }, [goalPulse]);
+
   // Avatar tap bounce
   const bounceAvatar = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -568,7 +936,7 @@ export default function App() {
     }));
   }, [orderCount]);
 
-  if (showSplash) return <SplashScreen onDone={() => setShowSplash(false)} />;
+  if (showSplash || isAuthLoading) return <SplashScreen onDone={() => setShowSplash(false)} />;
 
   const cartTotal = optimizationStrategy === 'split' ? splitCartResults.grandTotal : cheapestSingleStore?.grandTotal ?? 0;
   const totalCartItems = cart.reduce((s, i) => s + i.quantity, 0);
@@ -637,12 +1005,30 @@ export default function App() {
               <ChevronDown size={11} color="#94A3B8" />
             </TouchableOpacity>
 
-            {/* Profile */}
+            {/* Profile / Sign In */}
             <TouchableOpacity
-              style={styles.profileAvatarBtn}
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setIsProfileVisible(true); }}
+              style={isLoggedIn ? styles.profileAvatarBtn : styles.signInHeaderBtn}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                if (isLoggedIn) {
+                  setIsProfileVisible(true);
+                } else {
+                  setShowAuthModal(true);
+                }
+              }}
+              activeOpacity={0.8}
             >
-              <User size={15} color="#38BDF8" />
+              {isLoggedIn ? (
+                // Show initials when logged in
+                <Text style={styles.profileAvatarInitials}>
+                  {(currentUser?.name ?? 'U').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)}
+                </Text>
+              ) : (
+                <>
+                  <LogOut size={13} color="#38BDF8" style={{ transform: [{ scaleX: -1 }] }} />
+                  <Text style={styles.signInHeaderText}>Sign In</Text>
+                </>
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -908,7 +1294,7 @@ export default function App() {
                 <View style={styles.profileDecorCircle2} />
 
                 {/* Tappable Avatar with emoji */}
-                <TouchableOpacity onPress={bounceAvatar} activeOpacity={0.85}>
+                <TouchableOpacity onPress={bounceAvatar} onLongPress={longPressAvatar} activeOpacity={0.85}>
                   <Animated.View style={[styles.profileAvatarRing, { borderColor: membershipTier.color + '80', transform: [{ scale: avatarBounce }] }]}>
                     <View style={[styles.profileAvatar, { backgroundColor: membershipTier.color + '18' }]}>
                       <Text style={{ fontSize: 36 }}>{selectedAvatar}</Text>
@@ -918,7 +1304,18 @@ export default function App() {
                     </View>
                   </Animated.View>
                 </TouchableOpacity>
-                <Text style={{ fontSize: 10, color: '#38BDF8', marginTop: 4, marginBottom: 10, fontWeight: '600' }}>Tap to change avatar</Text>
+                <Text style={{ fontSize: 10, color: '#38BDF8', marginTop: 4, marginBottom: 10, fontWeight: '600' }}>Tap • Hold for ✨</Text>
+
+                {/* Sparkle burst overlay */}
+                <Animated.Text
+                  style={[
+                    { position: 'absolute', fontSize: 28, top: 16 },
+                    { opacity: sparkleAnim, transform: [{ scale: sparkleAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1.4, 0.8] }) }] },
+                  ]}
+                  pointerEvents="none"
+                >
+                  ✨
+                </Animated.Text>
 
                 {/* Editable name */}
                 {isEditingName ? (
@@ -999,6 +1396,21 @@ export default function App() {
                     <Text style={[styles.profileTabText, profileTab === tab && styles.profileTabTextActive]}>
                       {tab === 'overview' ? '📊 Overview' : tab === 'activity' ? '🕐 Activity' : '⚙️ Settings'}
                     </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* ══ QUICK ACTIONS ══ */}
+              <View style={styles.quickActionsRow}>
+                {([
+                  { icon: '🛒', label: 'Go Shop', color: '#10B981', onPress: () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setIsProfileVisible(false); } },
+                  { icon: '❤️', label: 'Wishlist', color: '#F43F5E', onPress: () => { Haptics.selectionAsync(); setProfileTab('overview'); } },
+                  { icon: '📊', label: 'Analytics', color: '#38BDF8', onPress: () => { Haptics.selectionAsync(); setProfileTab('overview'); } },
+                  { icon: '⚙️', label: 'Settings', color: '#A78BFA', onPress: () => { Haptics.selectionAsync(); setProfileTab('settings'); } },
+                ] as { icon: string; label: string; color: string; onPress: () => void }[]).map((a) => (
+                  <TouchableOpacity key={a.label} style={[styles.quickActionChip, { borderColor: a.color + '55' }]} onPress={a.onPress} activeOpacity={0.7}>
+                    <Text style={{ fontSize: 16 }}>{a.icon}</Text>
+                    <Text style={[styles.quickActionLabel, { color: a.color }]}>{a.label}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1111,6 +1523,41 @@ export default function App() {
                           <Text style={[styles.savingsRowValue, { color: '#10B981' }]}>Connected</Text>
                         </View>
                       </View>
+                    </View>
+                  </View>
+
+                  {/* ── Savings Goal Tracker ── */}
+                  <View style={styles.profileSection}>
+                    <View style={styles.profileSectionHeader}>
+                      <Target size={14} color='#F59E0B' />
+                      <Text style={styles.profileSectionTitle}> Weekly Savings Goal</Text>
+                      {goalSet && <Text style={[styles.profileSectionCount, { color: '#10B981' }]}>Set ✓</Text>}
+                    </View>
+                    <View style={styles.goalCard}>
+                      <View style={styles.goalTopRow}>
+                        <TouchableOpacity style={styles.goalBtn} onPress={() => adjustGoal(-50)} activeOpacity={0.7}>
+                          <Text style={styles.goalBtnText}>－</Text>
+                        </TouchableOpacity>
+                        <Animated.View style={{ transform: [{ scale: goalPulse }] }}>
+                          <Text style={styles.goalAmount}>₹{savingsGoal}</Text>
+                          <Text style={styles.goalAmountLabel}>per week</Text>
+                        </Animated.View>
+                        <TouchableOpacity style={styles.goalBtn} onPress={() => adjustGoal(50)} activeOpacity={0.7}>
+                          <Text style={styles.goalBtnText}>＋</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {/* Progress vs goal */}
+                      <View style={styles.goalProgressTrack}>
+                        <View
+                          style={[
+                            styles.goalProgressFill,
+                            { width: `${Math.min(100, (weeklySavings.reduce((a, b) => a + b, 0) / savingsGoal) * 100)}%` as any }
+                          ]}
+                        />
+                      </View>
+                      <Text style={styles.goalProgressLabel}>
+                        ₹{weeklySavings.reduce((a, b) => a + b, 0)} of ₹{savingsGoal} saved this week
+                      </Text>
                     </View>
                   </View>
                 </>
@@ -1236,11 +1683,32 @@ export default function App() {
                   <TouchableOpacity
                     style={[styles.signOutBtn, { marginHorizontal: 0, marginTop: 20 }]}
                     onPress={() => {
-                      setIsProfileVisible(false);
-                      Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Sign Out', style: 'destructive', onPress: () => Alert.alert('Signed Out', 'Your session has been cleared.') },
-                      ]);
+                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                      Alert.alert(
+                        'Sign Out',
+                        `Sign out from ${currentUser?.email ?? 'your account'}?`,
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Sign Out',
+                            style: 'destructive',
+                            onPress: async () => {
+                              // Sign out from Supabase
+                              await supabase.auth.signOut();
+                              
+                              // Reset all user-specific state
+                              setIsProfileVisible(false);
+                              setCart([]);
+                              setWishlist(new Set());
+                              setTotalSaved(0);
+                              setOrderCount(0);
+                              setProfileName('Guest');
+                              setCurrentUser(null);
+                              setIsLoggedIn(false);
+                            },
+                          },
+                        ]
+                      );
                     }}
                     activeOpacity={0.8}
                   >
@@ -1305,6 +1773,62 @@ export default function App() {
             )}
           </Animated.View>
         </Animated.View>
+      </Modal>
+
+      {/* ═══════════════════════════════════════════ */}
+      {/* ─── WELCOME TOAST ─── */}
+      {welcomeToast && (
+        <Animated.View
+          style={[
+            styles.welcomeToast,
+            { opacity: welcomeToastAnim, transform: [{ translateY: welcomeToastSlide }] },
+          ]}
+          pointerEvents="none"
+        >
+          <Text style={styles.welcomeToastText}>{welcomeToast}</Text>
+        </Animated.View>
+      )}
+
+      {/* ─── AUTH MODAL (soft gate) ─── */}
+      <Modal
+        visible={showAuthModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowAuthModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
+          {/* Tap backdrop to dismiss */}
+          <TouchableOpacity
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            onPress={() => setShowAuthModal(false)}
+            activeOpacity={1}
+          />
+          <View style={{ backgroundColor: '#020510', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: 32, overflow: 'hidden' }}>
+            {/* Handle */}
+            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: '#1E293B', alignSelf: 'center', marginTop: 12, marginBottom: 8 }} />
+            {/* Close button */}
+            <TouchableOpacity
+              onPress={() => setShowAuthModal(false)}
+              style={{ position: 'absolute', top: 16, right: 16, zIndex: 10 }}
+              activeOpacity={0.7}
+            >
+              <X size={20} color="#4B5563" />
+            </TouchableOpacity>
+            {/* Promo banner */}
+            <View style={{ marginHorizontal: 24, marginTop: 8, marginBottom: 16, backgroundColor: 'rgba(56,189,248,0.08)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(56,189,248,0.2)', padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={{ fontSize: 22 }}>🛒</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: '#38BDF8', fontWeight: '800', fontSize: 13 }}>Sign in to place your order</Text>
+                <Text style={{ color: '#4B5563', fontSize: 11, marginTop: 2 }}>Browse freely — sign in only when you're ready to buy.</Text>
+              </View>
+            </View>
+            {/* Reuse the LoginScreen component in compact mode */}
+            <LoginScreen
+              onLogin={() => setShowAuthModal(false)}
+              compact
+            />
+          </View>
+        </View>
       </Modal>
 
       {/* ═══════════════════════════════════════════ */}
@@ -2154,6 +2678,50 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(56,189,248,0.2)',
   },
+  signInHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: 'rgba(56,189,248,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.35)',
+  },
+  signInHeaderText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#38BDF8',
+    letterSpacing: 0.2,
+  },
+  profileAvatarInitials: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#38BDF8',
+    letterSpacing: 0.5,
+  },
+  welcomeToast: {
+    position: 'absolute',
+    top: 56,
+    alignSelf: 'center',
+    zIndex: 9999,
+    backgroundColor: '#0D2137',
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.35)',
+    shadowColor: '#38BDF8',
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  welcomeToastText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   profileName: {
     fontSize: 22,
     fontWeight: '800',
@@ -2216,6 +2784,68 @@ const styles = StyleSheet.create({
   },
   profileSectionTitle: { fontSize: 13, fontWeight: '700', color: '#94A3B8', flex: 1 },
   profileSectionCount: { fontSize: 11, color: '#4B5563', fontWeight: '600' },
+
+  // Quick actions
+  quickActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#0B1222',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1E293B',
+  },
+  quickActionChip: {
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    gap: 4,
+  },
+  quickActionLabel: { fontSize: 10, fontWeight: '700', marginTop: 2 },
+
+  // Savings goal card
+  goalCard: {
+    backgroundColor: 'rgba(245,158,11,0.05)',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.2)',
+  },
+  goalTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  goalBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(245,158,11,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  goalBtnText: { fontSize: 20, color: '#F59E0B', fontWeight: '700', lineHeight: 24 },
+  goalAmount: { fontSize: 28, fontWeight: '800', color: '#F59E0B', textAlign: 'center' },
+  goalAmountLabel: { fontSize: 11, color: '#94A3B8', textAlign: 'center', marginTop: 2 },
+  goalProgressTrack: {
+    height: 6,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 3,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  goalProgressFill: {
+    height: '100%',
+    backgroundColor: '#F59E0B',
+    borderRadius: 3,
+  },
+  goalProgressLabel: { fontSize: 11, color: '#94A3B8', textAlign: 'center', fontWeight: '600' },
 
   // Weekly Analytics bar chart
   analyticsCard: {

@@ -92,7 +92,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Fresho',
     category: 'Fruits & Vegetables',
     quantity: '500 g',
-    image: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '2',
@@ -100,7 +100,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Fresho',
     category: 'Fruits & Vegetables',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '3',
@@ -108,7 +108,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Local Organic',
     category: 'Fruits & Vegetables',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '4',
@@ -116,7 +116,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Fresho Organic',
     category: 'Fruits & Vegetables',
     quantity: '500 g',
-    image: 'https://images.unsplash.com/photo-1595855759920-86582396756a?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '5',
@@ -124,7 +124,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Local',
     category: 'Fruits & Vegetables',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1508747703725-719777637510?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1618519764620-7403abdbfee9?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '6',
@@ -132,7 +132,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Amul',
     category: 'Dairy & Bread',
     quantity: '100 g',
-    image: 'https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1628294895521-5079a405527a?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '7',
@@ -140,7 +140,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Nandini',
     category: 'Dairy & Bread',
     quantity: '1 L',
-    image: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '8',
@@ -148,7 +148,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Mother Dairy',
     category: 'Dairy & Bread',
     quantity: '200 g',
-    image: 'https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '9',
@@ -156,7 +156,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Harvest Gold',
     category: 'Dairy & Bread',
     quantity: '400 g',
-    image: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1549931319-a545dcf3bc73?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '10',
@@ -164,7 +164,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Epigamia',
     category: 'Dairy & Bread',
     quantity: '90 g',
-    image: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1571244856353-fb08709476ab?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '11',
@@ -172,7 +172,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Lays',
     category: 'Snacks & Munchies',
     quantity: '50 g',
-    image: 'https://images.unsplash.com/photo-1566478989037-eec170784d0b?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1566478989037-eec170784d0b?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '12',
@@ -180,7 +180,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Kurkure',
     category: 'Snacks & Munchies',
     quantity: '82 g',
-    image: 'https://images.unsplash.com/photo-1600952841320-db92ec4047ca?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1627308595229-7830a5c91f9f?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '13',
@@ -188,7 +188,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Cadbury',
     category: 'Snacks & Munchies',
     quantity: '120 g',
-    image: 'https://images.unsplash.com/photo-1558961309-dbdf71799f1a?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1558961309-dbdf71799f1a?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '14',
@@ -196,7 +196,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Haldirams',
     category: 'Snacks & Munchies',
     quantity: '150 g',
-    image: 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '15',
@@ -204,7 +204,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Cadbury',
     category: 'Snacks & Munchies',
     quantity: '60 g',
-    image: 'https://images.unsplash.com/photo-1548907040-4d42b52115ca?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '16',
@@ -212,7 +212,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Aashirvaad',
     category: 'Staples & Dals',
     quantity: '5 kg',
-    image: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1574316071802-0d684efa7bf5?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '17',
@@ -220,7 +220,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Tata',
     category: 'Staples & Dals',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1604882737321-e6937fd6f519?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1608797178974-15b35a61d121?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '18',
@@ -228,7 +228,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Fortune',
     category: 'Staples & Dals',
     quantity: '1 L',
-    image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1620706857370-e1b977f87baa?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '19',
@@ -236,7 +236,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Tata Sampann',
     category: 'Staples & Dals',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '20',
@@ -244,7 +244,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Coca Cola',
     category: 'Beverages',
     quantity: '750 ml',
-    image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '21',
@@ -252,7 +252,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Nescafe',
     category: 'Beverages',
     quantity: '50 g',
-    image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '22',
@@ -260,7 +260,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Bisleri',
     category: 'Beverages',
     quantity: '1 L',
-    image: 'https://images.unsplash.com/photo-1608885898957-a599fb15d486?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1560064838-89ab01d67a99?w=500&auto=format&fit=crop&q=80',
   },
   {
     id: '23',
@@ -268,7 +268,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Red Bull',
     category: 'Beverages',
     quantity: '250 ml',
-    image: 'https://images.unsplash.com/photo-1622543956221-1774223af53e?w=500&auto=format&fit=crop&q=60',
+    image: 'https://images.unsplash.com/photo-1622543956221-1774223af53e?w=500&auto=format&fit=crop&q=80',
   }
 ];
 

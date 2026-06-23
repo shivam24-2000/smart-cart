@@ -1,4 +1,8 @@
-# 🛒 SmartCart: Real-Time Grocery Price Comparison App
+<p align="center">
+  <img src="./assets/logo.png" width="120" height="120" style="border-radius: 24px;" />
+</p>
+
+# SmartCart: Real-Time Grocery Price Comparison App
 
 SmartCart is a modern Expo React Native mobile application that allows users to compare grocery prices in real-time across major quick-commerce platforms in India: **Swiggy Instamart, Blinkit, Zepto, and BigBasket**. 
 

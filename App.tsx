@@ -420,7 +420,10 @@ function LoginScreen({ onLogin, compact = false }: { onLogin: (name: string, ema
       {/* Logo */}
       <Animated.View style={[loginStyles.logoWrap, { transform: [{ scale: logoScale }] }]}>
         <View style={loginStyles.logoRing}>
-          <ShoppingCart size={36} color="#38BDF8" />
+          <Image 
+            source={require('./assets/logo.png')} 
+            style={{ width: 76, height: 76, borderRadius: 38 }} 
+          />
         </View>
         <Text style={loginStyles.logoTitle}>SmartCart</Text>
         <Text style={loginStyles.logoSub}>Compare. Save. Repeat.</Text>

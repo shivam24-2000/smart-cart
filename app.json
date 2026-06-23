@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "grocery-compare",
-    "slug": "grocery-compare",
+    "name": "SmartCart",
+    "slug": "smartcart",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,7 +12,7 @@
         "NSLocationWhenInUseUsageDescription": "SmartCart uses your location to find the best grocery prices near you.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "SmartCart uses your location to find the best grocery prices near you."
       },
-      "bundleIdentifier": "com.anonymous.grocery-compare"
+      "bundleIdentifier": "com.anonymous.smartcart"
     },
     "android": {
       "adaptiveIcon": {

@@ -40,9 +40,9 @@ export interface SingleStoreResult {
   deliveryTime: string;
 }
 
-export function optimizeSplitCart(cart: CartItem[]): SplitCartResult {
+export function optimizeSplitCart(cart: CartItem[], preferredStoreMap: Record<string, string> = {}): SplitCartResult {
   const allocations: Record<string, StoreAllocation> = {};
-  
+
   // Initialize allocations for each active store
   Object.keys(STORES).forEach((storeKey) => {
     allocations[storeKey] = {
@@ -56,27 +56,33 @@ export function optimizeSplitCart(cart: CartItem[]): SplitCartResult {
     };
   });
 
-  // Allocate each item to the cheapest in-stock store
+  // Allocate each item to the cheapest in-stock store (or preferred store if manually selected)
   cart.forEach(({ product, quantity }) => {
     let bestStoreId: 'swiggy' | 'blinkit' | 'zepto' | 'bigbasket' | null = null;
-    let lowestPrice = Infinity;
+    const preferredId = preferredStoreMap[product.id];
 
-    // Check all stores
-    for (const storeKey of Object.keys(product.stores) as Array<keyof typeof product.stores>) {
-      const storeDetails = product.stores[storeKey];
-      if (storeDetails.inStock && storeDetails.price < lowestPrice) {
-        lowestPrice = storeDetails.price;
-        bestStoreId = storeKey;
-      }
-    }
+    if (preferredId && product.stores[preferredId as keyof typeof product.stores]) {
+      bestStoreId = preferredId as any;
+    } else {
+      let lowestPrice = Infinity;
 
-    // Fallback: if out of stock everywhere, pick the absolute cheapest anyway
-    if (!bestStoreId) {
+      // Check all stores
       for (const storeKey of Object.keys(product.stores) as Array<keyof typeof product.stores>) {
         const storeDetails = product.stores[storeKey];
-        if (storeDetails.price < lowestPrice) {
+        if (storeDetails.inStock && storeDetails.price < lowestPrice) {
           lowestPrice = storeDetails.price;
           bestStoreId = storeKey;
+        }
+      }
+
+      // Fallback: if out of stock everywhere, pick the absolute cheapest anyway
+      if (!bestStoreId) {
+        for (const storeKey of Object.keys(product.stores) as Array<keyof typeof product.stores>) {
+          const storeDetails = product.stores[storeKey];
+          if (storeDetails.price < lowestPrice) {
+            lowestPrice = storeDetails.price;
+            bestStoreId = storeKey;
+          }
         }
       }
     }
@@ -84,7 +90,7 @@ export function optimizeSplitCart(cart: CartItem[]): SplitCartResult {
     if (bestStoreId) {
       const pricePerUnit = product.stores[bestStoreId].price;
       const totalItemPrice = pricePerUnit * quantity;
-      
+
       allocations[bestStoreId].items.push({
         product,
         quantity,
@@ -106,7 +112,7 @@ export function optimizeSplitCart(cart: CartItem[]): SplitCartResult {
     // Only include stores that have items allocated
     if (allocation.items.length > 0) {
       const config = STORES[storeId];
-      
+
       // Calculate delivery fee based on threshold
       const deliveryFee = allocation.itemsSubtotal >= config.freeDeliveryThreshold ? 0 : config.baseDeliveryFee;
       const platformFee = config.platformFee;
@@ -132,14 +138,18 @@ export function optimizeSplitCart(cart: CartItem[]): SplitCartResult {
   };
 }
 
-export function optimizeSingleStores(cart: CartItem[]): SingleStoreResult[] {
+export function optimizeSingleStores(cart: CartItem[], preferredStoreMap: Record<string, string> = {}): SingleStoreResult[] {
   return Object.entries(STORES).map(([storeId, config]) => {
     let itemsSubtotal = 0;
     let inStockCount = 0;
     let maxDeliveryTimeMinutes = 0;
 
     cart.forEach(({ product, quantity }) => {
-      const storeDetails = product.stores[storeId as keyof typeof product.stores];
+      // If there is a manual preferred store override, use that store's details
+      const preferredId = preferredStoreMap[product.id];
+      const targetStoreId = (preferredId && product.stores[preferredId as keyof typeof product.stores]) ? preferredId : storeId;
+      
+      const storeDetails = product.stores[targetStoreId as keyof typeof product.stores];
       if (storeDetails.inStock) {
         inStockCount++;
         itemsSubtotal += storeDetails.price * quantity;

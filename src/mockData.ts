@@ -132,7 +132,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Amul',
     category: 'Dairy & Bread',
     quantity: '100 g',
-    image: 'https://images.unsplash.com/photo-1628294895521-5079a405527a?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/126/201/0016/front_en.53.400.jpg',
   },
   {
     id: '7',
@@ -140,7 +140,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Nandini',
     category: 'Dairy & Bread',
     quantity: '1 L',
-    image: 'https://images.unsplash.com/photo-1563636619-e9143da7973b?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/603/667/0212/front_en.3.400.jpg',
   },
   {
     id: '8',
@@ -148,7 +148,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Mother Dairy',
     category: 'Dairy & Bread',
     quantity: '200 g',
-    image: 'https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/164/800/0716/front_en.3.400.jpg',
   },
   {
     id: '9',
@@ -156,7 +156,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Harvest Gold',
     category: 'Dairy & Bread',
     quantity: '400 g',
-    image: 'https://images.unsplash.com/photo-1549931319-a545dcf3bc73?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/602/046/0027/front_en.3.400.jpg',
   },
   {
     id: '10',
@@ -164,7 +164,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Epigamia',
     category: 'Dairy & Bread',
     quantity: '90 g',
-    image: 'https://images.unsplash.com/photo-1571244856353-fb08709476ab?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/605/963/5007/front_en.7.400.jpg',
   },
   {
     id: '11',
@@ -172,7 +172,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Lays',
     category: 'Snacks & Munchies',
     quantity: '50 g',
-    image: 'https://images.unsplash.com/photo-1566478989037-eec170784d0b?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/149/110/1837/front_en.26.400.jpg',
   },
   {
     id: '12',
@@ -180,7 +180,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Kurkure',
     category: 'Snacks & Munchies',
     quantity: '82 g',
-    image: 'https://images.unsplash.com/photo-1627308595229-7830a5c91f9f?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/149/136/1026/front_en.51.400.jpg',
   },
   {
     id: '13',
@@ -188,7 +188,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Cadbury',
     category: 'Snacks & Munchies',
     quantity: '120 g',
-    image: 'https://images.unsplash.com/photo-1558961309-dbdf71799f1a?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/841/000/081/0004/front_da.163.400.jpg',
   },
   {
     id: '14',
@@ -204,7 +204,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Cadbury',
     category: 'Snacks & Munchies',
     quantity: '60 g',
-    image: 'https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/762/220/227/1861/front_en.9.400.jpg',
   },
   {
     id: '16',
@@ -212,7 +212,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Aashirvaad',
     category: 'Staples & Dals',
     quantity: '5 kg',
-    image: 'https://images.unsplash.com/photo-1574316071802-0d684efa7bf5?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/172/501/6838/front_en.7.400.jpg',
   },
   {
     id: '17',
@@ -220,7 +220,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Tata',
     category: 'Staples & Dals',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1608797178974-15b35a61d121?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/404/390/1015/front_en.34.400.jpg',
   },
   {
     id: '18',
@@ -228,7 +228,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Fortune',
     category: 'Staples & Dals',
     quantity: '1 L',
-    image: 'https://images.unsplash.com/photo-1620706857370-e1b977f87baa?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/600/728/0037/front_en.3.400.jpg',
   },
   {
     id: '19',
@@ -236,7 +236,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Tata Sampann',
     category: 'Staples & Dals',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/404/392/6216/front_en.5.400.jpg',
   },
   {
     id: '20',
@@ -244,7 +244,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Coca Cola',
     category: 'Beverages',
     quantity: '750 ml',
-    image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/000/004/210/5220/front_en.90.400.jpg',
   },
   {
     id: '21',
@@ -252,7 +252,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Nescafe',
     category: 'Beverages',
     quantity: '50 g',
-    image: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/611/101/890/3185/front_ar.19.400.jpg',
   },
   {
     id: '22',
@@ -260,7 +260,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Bisleri',
     category: 'Beverages',
     quantity: '1 L',
-    image: 'https://images.unsplash.com/photo-1560064838-89ab01d67a99?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/601/729/0033/front_en.34.400.jpg',
   },
   {
     id: '23',
@@ -268,7 +268,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Red Bull',
     category: 'Beverages',
     quantity: '250 ml',
-    image: 'https://images.unsplash.com/photo-1622543956221-1774223af53e?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/000/009/016/2602/front_en.134.400.jpg',
   }
 ];
 

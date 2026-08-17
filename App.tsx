@@ -17,6 +17,7 @@ import {
   Alert,
   Switch,
   KeyboardAvoidingView,
+  useColorScheme,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -65,7 +66,7 @@ import {
   Edit,
 } from 'lucide-react-native';
 import { supabase } from './src/supabase';
-import { GroceryItem, PINCODES, STORES } from './src/mockData';
+import { GroceryItem, PINCODES, STORES, getGroceryItems } from './src/mockData';
 import { CartItem, optimizeSplitCart, optimizeSingleStores } from './src/components/SmartOptimizer';
 import {
   fetchProducts,
@@ -85,6 +86,28 @@ export interface SavedAddress {
   addressLine: string;
   pincode: string;
   city: string;
+}
+
+// ─── Order Interface ─────────────────────────────────────────────────────
+export interface Order {
+  id: string;
+  date: string;
+  store: string;
+  total: number;
+  saved: number;
+  items: { name: string; price: number }[];
+}
+
+// ─── PriceAlert Interface ────────────────────────────────────────────────
+export interface PriceAlert {
+  id: string;
+  productId: string;
+  productName: string;
+  productImage: string;
+  targetPrice: number;
+  pincode: string;
+  createdAt: string;
+  isActive: boolean; // false once alert has fired
 }
 
 const DEFAULT_ADDRESSES: SavedAddress[] = [
@@ -107,6 +130,44 @@ const DEFAULT_ADDRESSES: SavedAddress[] = [
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CARD_WIDTH = (SCREEN_WIDTH - 48) / 2;
+
+// ─── THEME PALETTES ───────────────────────────────────────────────────────
+export const THEMES = {
+  dark: {
+    bg: '#080C14',
+    surface: '#0F172A',
+    card: '#0F172A',
+    header: '#080C14',
+    text: '#ffffff',
+    textSecondary: '#94A3B8',
+    textMuted: '#64748B',
+    border: 'rgba(255,255,255,0.06)',
+    borderLight: 'rgba(255,255,255,0.04)',
+    searchBg: '#111827',
+    searchInputText: '#ffffff',
+    searchPlaceholder: '#4B5563',
+    pillBg: 'rgba(255,255,255,0.03)',
+    pillBorder: 'rgba(255,255,255,0.06)',
+    statusBarStyle: 'light-content' as const,
+  },
+  light: {
+    bg: '#F8FAFC',
+    surface: '#FFFFFF',
+    card: '#FFFFFF',
+    header: '#FFFFFF',
+    text: '#0F172A',
+    textSecondary: '#475569',
+    textMuted: '#64748B',
+    border: 'rgba(0,0,0,0.08)',
+    borderLight: 'rgba(0,0,0,0.05)',
+    searchBg: '#F1F5F9',
+    searchInputText: '#0F172A',
+    searchPlaceholder: '#94A3B8',
+    pillBg: '#F1F5F9',
+    pillBorder: 'rgba(0,0,0,0.06)',
+    statusBarStyle: 'dark-content' as const,
+  },
+};
 
 // ─── useUserLocation hook ──────────────────────────────────────────────
 type LocationState =
@@ -1012,6 +1073,491 @@ const addrFormStyles = StyleSheet.create({
   },
 });
 
+// ─── SET PRICE ALERT MODAL ──────────────────────────────────────────────
+interface SetPriceAlertModalProps {
+  visible: boolean;
+  product: GroceryItem | null;
+  existingAlert: PriceAlert | null;
+  onClose: () => void;
+  onSave: (productId: string, targetPrice: number) => void;
+  onDelete: (productId: string) => void;
+  isDarkTheme: boolean;
+}
+
+function SetPriceAlertModal({
+  visible,
+  product,
+  existingAlert,
+  onClose,
+  onSave,
+  onDelete,
+  isDarkTheme,
+}: SetPriceAlertModalProps) {
+  const [targetPriceText, setTargetPriceText] = useState('');
+
+  // Calculate current lowest price for baseline
+  const currentLowestPrice = useMemo(() => {
+    if (!product) return 0;
+    let minP = Infinity;
+    for (const d of Object.values(product.stores)) {
+      if (d.inStock && d.price < minP) minP = d.price;
+    }
+    if (minP === Infinity) {
+      for (const d of Object.values(product.stores)) {
+        if (d.price < minP) minP = d.price;
+      }
+    }
+    return minP === Infinity ? 0 : minP;
+  }, [product]);
+
+  // Initialise target price when opened
+  useEffect(() => {
+    if (visible && product) {
+      if (existingAlert) {
+        setTargetPriceText(String(existingAlert.targetPrice));
+      } else {
+        const recommended = Math.max(1, Math.round(currentLowestPrice * 0.9));
+        setTargetPriceText(String(recommended));
+      }
+    }
+  }, [visible, product, existingAlert, currentLowestPrice]);
+
+  if (!product) return null;
+
+  const currentVal = parseInt(targetPriceText, 10) || 0;
+  const discountPct = currentLowestPrice > 0 ? Math.round(((currentLowestPrice - currentVal) / currentLowestPrice) * 100) : 0;
+
+  const handleAdjust = (delta: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const nextVal = Math.max(1, currentVal + delta);
+    setTargetPriceText(String(nextVal));
+  };
+
+  const handlePreset = (pct: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const calculated = Math.max(1, Math.round(currentLowestPrice * (1 - pct / 100)));
+    setTargetPriceText(String(calculated));
+  };
+
+  const handleSaveAlert = () => {
+    if (currentVal <= 0) {
+      Alert.alert('Invalid Price', 'Please enter a target price greater than ₹0.');
+      return;
+    }
+    if (currentVal >= currentLowestPrice) {
+      Alert.alert(
+        'Target Price Note',
+        `The current best price is ₹${currentLowestPrice}. Setting target at ₹${currentVal} means the alert is immediately satisfied. Would you like to proceed?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Set Alert',
+            onPress: () => {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              onSave(product.id, currentVal);
+            },
+          },
+        ]
+      );
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    onSave(product.id, currentVal);
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={priceAlertModalStyles.overlay}>
+        <TouchableOpacity style={{ flex: 1 }} onPress={onClose} activeOpacity={1} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={[priceAlertModalStyles.sheet, isDarkTheme ? priceAlertModalStyles.sheetDark : priceAlertModalStyles.sheetLight]}>
+            <View style={priceAlertModalStyles.handle} />
+
+            {/* Header */}
+            <View style={priceAlertModalStyles.headerRow}>
+              <View style={priceAlertModalStyles.bellBadge}>
+                <Bell size={18} color="#38BDF8" />
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={priceAlertModalStyles.title}>
+                  {existingAlert ? 'Update Price Alert' : 'Set Price Drop Alert'}
+                </Text>
+                <Text style={priceAlertModalStyles.subTitle}>
+                  Get notified instantly when price drops
+                </Text>
+              </View>
+              <TouchableOpacity onPress={onClose} style={priceAlertModalStyles.closeBtn} activeOpacity={0.7}>
+                <X size={18} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Product mini card */}
+            <View style={priceAlertModalStyles.productCard}>
+              <Image source={{ uri: product.image }} style={priceAlertModalStyles.productImg} />
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={priceAlertModalStyles.productBrand}>{product.brand}</Text>
+                <Text style={priceAlertModalStyles.productName} numberOfLines={1}>{product.name}</Text>
+                <Text style={priceAlertModalStyles.productQty}>{product.quantity}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={priceAlertModalStyles.currPriceLabel}>CURRENT BEST</Text>
+                <Text style={priceAlertModalStyles.currPriceVal}>₹{currentLowestPrice}</Text>
+              </View>
+            </View>
+
+            {/* Target Price Adjuster Box */}
+            <View style={priceAlertModalStyles.adjusterBox}>
+              <Text style={priceAlertModalStyles.adjusterLabel}>NOTIFY ME WHEN PRICE DROPS TO OR BELOW</Text>
+
+              <View style={priceAlertModalStyles.priceInputRow}>
+                <TouchableOpacity
+                  style={priceAlertModalStyles.stepBtn}
+                  onPress={() => handleAdjust(-5)}
+                  activeOpacity={0.7}
+                >
+                  <Minus size={18} color="#38BDF8" />
+                </TouchableOpacity>
+
+                <View style={priceAlertModalStyles.currencyInputWrap}>
+                  <Text style={priceAlertModalStyles.rupeeSymbol}>₹</Text>
+                  <TextInput
+                    style={priceAlertModalStyles.priceInput}
+                    value={targetPriceText}
+                    onChangeText={(t) => setTargetPriceText(t.replace(/\D/g, ''))}
+                    keyboardType="number-pad"
+                    maxLength={5}
+                    selectTextOnFocus
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={priceAlertModalStyles.stepBtn}
+                  onPress={() => handleAdjust(5)}
+                  activeOpacity={0.7}
+                >
+                  <Plus size={18} color="#38BDF8" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Savings hint */}
+              <View style={priceAlertModalStyles.savingsHintRow}>
+                {discountPct > 0 ? (
+                  <View style={priceAlertModalStyles.discountTag}>
+                    <TrendingDown size={11} color="#10B981" />
+                    <Text style={priceAlertModalStyles.discountText}>
+                      Save ₹{currentLowestPrice - currentVal} ({discountPct}% drop) vs current price
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={priceAlertModalStyles.neutralHint}>
+                    Target is at or above current best (₹{currentLowestPrice})
+                  </Text>
+                )}
+              </View>
+
+              {/* Quick Preset Chips */}
+              <View style={priceAlertModalStyles.presetRow}>
+                {[5, 10, 15, 20].map((pct) => {
+                  const pPrice = Math.max(1, Math.round(currentLowestPrice * (1 - pct / 100)));
+                  const isSelected = currentVal === pPrice;
+                  return (
+                    <TouchableOpacity
+                      key={pct}
+                      style={[
+                        priceAlertModalStyles.presetChip,
+                        isSelected && priceAlertModalStyles.presetChipActive,
+                      ]}
+                      onPress={() => handlePreset(pct)}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={[priceAlertModalStyles.presetChipText, isSelected && priceAlertModalStyles.presetChipTextActive]}>
+                        -{pct}% (₹{pPrice})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Actions */}
+            <View style={priceAlertModalStyles.actionsRow}>
+              {existingAlert && (
+                <TouchableOpacity
+                  style={priceAlertModalStyles.deleteBtn}
+                  onPress={() => {
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                    onDelete(product.id);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Trash2 size={16} color="#EF4444" />
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={[priceAlertModalStyles.saveBtn, existingAlert ? { flex: 1 } : { width: '100%' }]}
+                onPress={handleSaveAlert}
+                activeOpacity={0.8}
+              >
+                <Bell size={15} color="#0B0F19" style={{ marginRight: 6 }} />
+                <Text style={priceAlertModalStyles.saveBtnText}>
+                  {existingAlert ? 'Update Alert' : 'Set Price Alert'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
+// Styles scoped to SetPriceAlertModal
+const priceAlertModalStyles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+  },
+  sheetDark: {
+    backgroundColor: '#0F172A',
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  sheetLight: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#334155',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  bellBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: 'rgba(56,189,248,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.25)',
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  subTitle: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  closeBtn: {
+    padding: 6,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+  },
+  productCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+    marginBottom: 16,
+  },
+  productImg: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: '#1E293B',
+  },
+  productBrand: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#38BDF8',
+    textTransform: 'uppercase',
+  },
+  productName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
+    marginTop: 2,
+  },
+  productQty: {
+    fontSize: 10,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  currPriceLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.5,
+  },
+  currPriceVal: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#10B981',
+    marginTop: 1,
+  },
+  adjusterBox: {
+    backgroundColor: 'rgba(56,189,248,0.03)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.15)',
+    padding: 16,
+    marginBottom: 20,
+    alignItems: 'center',
+  },
+  adjusterLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#94A3B8',
+    letterSpacing: 0.5,
+    marginBottom: 12,
+  },
+  priceInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 12,
+  },
+  stepBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(56,189,248,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  currencyInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#38BDF8',
+    paddingHorizontal: 16,
+    height: 52,
+    minWidth: 130,
+    justifyContent: 'center',
+  },
+  rupeeSymbol: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#38BDF8',
+    marginRight: 4,
+  },
+  priceInput: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#ffffff',
+    minWidth: 60,
+    textAlign: 'center',
+    padding: 0,
+  },
+  savingsHintRow: {
+    marginBottom: 14,
+    minHeight: 22,
+    justifyContent: 'center',
+  },
+  discountTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.25)',
+    gap: 5,
+  },
+  discountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#10B981',
+  },
+  neutralHint: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  presetRow: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  presetChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  presetChipActive: {
+    backgroundColor: 'rgba(56,189,248,0.15)',
+    borderColor: '#38BDF8',
+  },
+  presetChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94A3B8',
+  },
+  presetChipTextActive: {
+    color: '#38BDF8',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  deleteBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: 'rgba(239,68,68,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#38BDF8',
+    borderRadius: 14,
+    height: 48,
+    paddingHorizontal: 20,
+  },
+  saveBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0B0F19',
+  },
+});
+
 // ─── SKELETON CARD (module-level so hooks are stable) ──────────────────────────
 function SkeletonCard({ delay }: { delay: number }) {
   const shimmer = useRef(new Animated.Value(0)).current;
@@ -1040,6 +1586,7 @@ interface ProductCardProps {
   cartCount: number;
   isWished: boolean;
   index: number;
+  isDark?: boolean;
   onPress: (item: GroceryItem) => void;
   onAddToCart: (item: GroceryItem) => void;
   onRemoveFromCart: (id: string) => void;
@@ -1051,17 +1598,21 @@ const ProductCard = React.memo(function ProductCard({
   cartCount,
   isWished,
   index,
+  isDark = true,
   onPress,
   onAddToCart,
   onRemoveFromCart,
   onToggleWishlist,
 }: ProductCardProps) {
-  // Compute best deal and price range once per card render, not per list render
-  const { bestDeal, prices } = useMemo(() => {
+  // Compute best deal, highest price and price differences
+  const { bestDeal, prices, maxPrice, storeComparison } = useMemo(() => {
     let bestStore = '';
     let lowestPrice = Infinity;
+    let highestPrice = 0;
     const storeEntries = Object.entries(item.stores);
+    
     for (const [key, d] of storeEntries) {
+      if (d.price > highestPrice) highestPrice = d.price;
       if (d.inStock && d.price < lowestPrice) { lowestPrice = d.price; bestStore = key; }
     }
     if (!bestStore) {
@@ -1071,34 +1622,60 @@ const ProductCard = React.memo(function ProductCard({
     }
     const ps = storeEntries.map(([, d]) => d.price);
     return {
-      bestDeal: { storeId: bestStore, storeName: STORES[bestStore]?.name || 'N/A', price: lowestPrice, color: STORES[bestStore]?.color || '#ffffff' },
+      bestDeal: { storeId: bestStore, storeName: STORES[bestStore]?.name || 'N/A', price: lowestPrice, color: STORES[bestStore]?.color || '#38BDF8' },
       prices: ps,
+      maxPrice: highestPrice,
+      storeComparison: storeEntries,
     };
   }, [item.stores]);
 
-  const savings = Math.round(((Math.max(...prices) - bestDeal.price) / Math.max(...prices)) * 100);
+  const maxDiff = maxPrice - bestDeal.price;
+  const savingsPct = maxPrice > 0 ? Math.round((maxDiff / maxPrice) * 100) : 0;
   const sparkData = prices;
 
+  const cardBg = isDark ? '#0F172A' : '#FFFFFF';
+  const cardBorder = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+  const textColor = isDark ? '#ffffff' : '#0F172A';
+  const textMuted = isDark ? '#64748B' : '#94A3B8';
+
   return (
-    <FadeCard delay={Math.min(index * 40, 300)} style={styles.productCardWrapper}>
+    <FadeCard delay={Math.min(index * 35, 250)} style={styles.productCardWrapper}>
       <TouchableOpacity
-        style={[styles.productCard, cartCount > 0 && styles.productCardInCart]}
+        style={[
+          styles.productCard,
+          { backgroundColor: cardBg, borderColor: cardBorder },
+          cartCount > 0 && styles.productCardInCart,
+          savingsPct >= 20 && styles.productCardHotDeal
+        ]}
         onPress={() => onPress(item)}
         activeOpacity={0.88}
       >
         {/* Wishlist button */}
-        <TouchableOpacity style={styles.wishBtn} onPress={() => onToggleWishlist(item.id)}>
+        <TouchableOpacity
+          style={styles.wishBtn}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            onToggleWishlist(item.id);
+          }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
           <Heart
             size={14}
-            color={isWished ? '#F43F5E' : '#475569'}
+            color={isWished ? '#F43F5E' : '#94A3B8'}
             fill={isWished ? '#F43F5E' : 'transparent'}
           />
         </TouchableOpacity>
 
-        {/* Savings ribbon */}
-        {savings >= 10 && (
-          <View style={[styles.savingsRibbon, { backgroundColor: bestDeal.color }]}>
-            <Text style={styles.savingsRibbonText}>{savings}% off</Text>
+        {/* Savings pill badge */}
+        {savingsPct >= 8 ? (
+          <View style={[styles.savingsRibbon, { backgroundColor: savingsPct >= 20 ? '#EF4444' : '#10B981' }]}>
+            <Zap size={9} color="#ffffff" />
+            <Text style={styles.savingsRibbonText}> Save ₹{maxDiff} ({savingsPct}%)</Text>
+          </View>
+        ) : (
+          <View style={styles.storeBadgeMini}>
+            <View style={[styles.storeMiniDot, { backgroundColor: bestDeal.color }]} />
+            <Text style={[styles.storeBadgeMiniText, { color: bestDeal.color }]} numberOfLines={1}>{bestDeal.storeName}</Text>
           </View>
         )}
 
@@ -1106,52 +1683,69 @@ const ProductCard = React.memo(function ProductCard({
 
         <View style={styles.productInfo}>
           <Text style={styles.productBrand}>{item.brand}</Text>
-          <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
-          <Text style={styles.productQty}>{item.quantity}</Text>
+          <Text style={[styles.productName, { color: textColor }]} numberOfLines={2}>{item.name}</Text>
+          <Text style={[styles.productQty, { color: textMuted }]}>{item.quantity}</Text>
 
-          {/* Mini sparkline + best price */}
+          {/* Best price + Store indicator */}
           <View style={styles.priceSparkRow}>
             <View>
-              <Text style={styles.bestPriceLabel}>Best price</Text>
-              <Text style={[styles.bestPrice, { color: bestDeal.color }]}>₹{bestDeal.price}</Text>
+              <Text style={[styles.bestPriceLabel, { color: textMuted }]}>Cheapest at {bestDeal.storeName}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                <Text style={[styles.bestPrice, { color: bestDeal.color }]}>₹{bestDeal.price}</Text>
+                {maxPrice > bestDeal.price && (
+                  <Text style={styles.maxPriceCrossed}>₹{maxPrice}</Text>
+                )}
+              </View>
             </View>
             <Sparkline data={sparkData} color={bestDeal.color} />
           </View>
 
-          {/* Store price dots */}
-          <View style={styles.storeDots}>
-            {Object.entries(item.stores).map(([storeId, d]) => (
-              <View
-                key={storeId}
-                style={[
-                  styles.storePriceDot,
-                  {
-                    backgroundColor: STORES[storeId].color,
-                    opacity: d.inStock ? 1 : 0.28,
-                  },
-                ]}
-              />
+          {/* Interactive store battle dots with micro-bars */}
+          <View style={styles.storeBattleRow}>
+            {storeComparison.map(([sId, d]) => (
+              <View key={sId} style={[styles.battlePill, sId === bestDeal.storeId && styles.battlePillWinner]}>
+                <View style={[styles.storeDot, { backgroundColor: STORES[sId].color, opacity: d.inStock ? 1 : 0.25 }]} />
+                <Text style={[styles.battlePillText, sId === bestDeal.storeId && { color: '#ffffff', fontWeight: '800' }]}>
+                  ₹{d.price}
+                </Text>
+              </View>
             ))}
-            <Text style={styles.storeRangeText}>
-              ₹{Math.min(...prices)}–₹{Math.max(...prices)}
-            </Text>
           </View>
 
-          {/* Add/Stepper */}
+          {/* Add / Stepper with energetic feel */}
           {cartCount > 0 ? (
             <View style={styles.stepper}>
-              <TouchableOpacity style={styles.stepBtn} onPress={() => onRemoveFromCart(item.id)}>
-                <Minus size={11} color="#fff" />
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  onRemoveFromCart(item.id);
+                }}
+              >
+                <Minus size={12} color="#fff" />
               </TouchableOpacity>
               <Text style={styles.stepCount}>{cartCount}</Text>
-              <TouchableOpacity style={styles.stepBtn} onPress={() => onAddToCart(item)}>
-                <Plus size={11} color="#fff" />
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  onAddToCart(item);
+                }}
+              >
+                <Plus size={12} color="#fff" />
               </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity style={styles.addBtn} onPress={() => onAddToCart(item)}>
-              <Plus size={12} color="#0B0F19" style={{ marginRight: 2 }} />
-              <Text style={styles.addBtnText}>Add</Text>
+            <TouchableOpacity
+              style={styles.addBtn}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                onAddToCart(item);
+              }}
+              activeOpacity={0.8}
+            >
+              <Plus size={13} color="#0B0F19" style={{ marginRight: 3 }} />
+              <Text style={styles.addBtnText}>Add to Compare</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -1190,16 +1784,39 @@ export default function App() {
   const [prefSplitCart, setPrefSplitCart] = useState(false);
 
   // ─ Profile interactive state ────────────────────────────────────
-  const [profileName, setProfileName] = useState('Shivam Singhal');
+  const [profileName, setProfileName] = useState('');       // populated from Supabase DB
   const [isEditingName, setIsEditingName] = useState(false);
-  const [editNameValue, setEditNameValue] = useState('Shivam Singhal');
+  const [editNameValue, setEditNameValue] = useState('');
+  const [profileEmail, setProfileEmail] = useState('');
+  const [isEditingEmail, setIsEditingEmail] = useState(false);
+  const [editEmailValue, setEditEmailValue] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [isEditingPhone, setIsEditingPhone] = useState(false);
+  const [editPhoneValue, setEditPhoneValue] = useState('');
+  const [profileBio, setProfileBio] = useState('');
+  const [isEditingBio, setIsEditingBio] = useState(false);
+  const [editBioValue, setEditBioValue] = useState('');
   const [selectedAvatar, setSelectedAvatar] = useState('https://cdn.jsdelivr.net/gh/alohe/memojis/png/memo_1.png');
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
-  const [profileTab, setProfileTab] = useState<'overview' | 'analytics' | 'wishlist' | 'activity' | 'settings'>('overview');
+  const [profileTab, setProfileTab] = useState<'overview' | 'analytics' | 'wishlist' | 'activity' | 'alerts' | 'settings'>('overview');
   const [achievementToast, setAchievementToast] = useState<{ label: string; desc: string; icon: string; unlocked: boolean } | null>(null);
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [savingsGoal, setSavingsGoal] = useState(500);   // user-adjustable weekly goal
   const [goalSet, setGoalSet] = useState(false);          // if user ever tapped +/-
+  const systemColorScheme = useColorScheme();
+  const [prefTheme, setPrefTheme] = useState<'system' | 'light' | 'dark'>('system');
+  const isDarkTheme = useMemo(() => {
+    if (prefTheme === 'system') return systemColorScheme !== 'light';
+    return prefTheme === 'dark';
+  }, [prefTheme, systemColorScheme]);
+  const activeTheme = isDarkTheme ? THEMES.dark : THEMES.light;
+  const [orders, setOrders] = useState<Order[]>([]);     // real order history
+
+  // ─ Price Alerts State ──────────────────────────────────────────────
+  const [priceAlerts, setPriceAlerts] = useState<PriceAlert[]>([]);
+  const [firedAlertToast, setFiredAlertToast] = useState<{ productId: string; productName: string; price: number; storeName: string } | null>(null);
+  const [isPriceAlertModalVisible, setIsPriceAlertModalVisible] = useState(false);
+  const [alertTargetProduct, setAlertTargetProduct] = useState<GroceryItem | null>(null);
 
   // ─ Saved Addresses State ────────────────────────────────────────
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
@@ -1223,6 +1840,8 @@ export default function App() {
   const goalPulse = useRef(new Animated.Value(1)).current;
   const welcomeToastAnim = useRef(new Animated.Value(0)).current; // opacity
   const welcomeToastSlide = useRef(new Animated.Value(-60)).current; // slide from top
+  const firedAlertAnim = useRef(new Animated.Value(0)).current;   // price-drop banner
+  const firedAlertSlide = useRef(new Animated.Value(-80)).current;
 
   // ─ Live data state ─────────────────────────────────────────────
   const [allProducts, setAllProducts] = useState<GroceryItem[]>([]);
@@ -1236,7 +1855,17 @@ export default function App() {
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPollingRef = useRef(false);
 
-  // ─ UX state ─────────────────────────────────────────────────────
+  // ─ Interactive UX state ─────────────────────────────────────────
+  const [activeStoreHighlight, setActiveStoreHighlight] = useState<string | null>(null);
+  const [dealRouletteRevealed, setDealRouletteRevealed] = useState(false);
+  const [dealRouletteTip, setDealRouletteTip] = useState<{ title: string; desc: string; store: string; code: string; discount: string }>({
+    title: '⚡ Secret Deal Unlocked!',
+    desc: 'Zepto has the lowest average price on Dairy & Snacks in your area right now.',
+    store: 'Zepto',
+    code: 'SMARTZEP25',
+    discount: 'Extra ₹25 off',
+  });
+  const rouletteRotate = useRef(new Animated.Value(0)).current;
   // Debounced search: raw input updates instantly for the TextInput,
   // but filtering only runs after 250ms of no typing.
   const [searchInput, setSearchInput] = useState('');
@@ -1264,16 +1893,24 @@ export default function App() {
 
   const flashTimer = useServerCountdown(flashExpiresAt);
 
-  // Load products from API
-  const loadProducts = useCallback(async (silent = false) => {
+  // Load products from API (with seamless offline fallback)
+  const loadProducts = useCallback(async (silent = false): Promise<GroceryItem[] | null> => {
     if (!silent) setIsLoading(true);
     setFetchError(null);
     try {
       const data = await fetchProducts(selectedPincode.code, '', 'All');
-      setAllProducts(data.products);
-      setLastUpdated(new Date());
+      if (data && Array.isArray(data.products) && data.products.length > 0) {
+        setAllProducts(data.products);
+        setLastUpdated(new Date());
+        return data.products;
+      }
+      throw new Error('No products returned from backend');
     } catch (err: any) {
-      setFetchError(err?.message ?? 'Could not reach backend. Is the server running?');
+      console.warn('[SmartCart] Live API fetch failed, loading fallback items:', err?.message);
+      const fallback = getGroceryItems(selectedPincode.code);
+      setAllProducts(fallback);
+      setLastUpdated(new Date());
+      return fallback;
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -1297,6 +1934,60 @@ export default function App() {
     loadFlashDeals();
   }, [loadProducts, loadFlashDeals]);
 
+  // ─ Persist profile fields helpers ──────────────────────────────
+  const persistProfile = useCallback(async (updates: Record<string, string | boolean | number>) => {
+    try {
+      await Promise.all(
+        Object.entries(updates).map(([k, v]) =>
+          AsyncStorage.setItem(`@profile_${k}`, JSON.stringify(v))
+        )
+      );
+    } catch { /* non-critical */ }
+  }, []);
+
+  // ─ Load persisted profile on mount ─────────────────────────────
+  useEffect(() => {
+    (async () => {
+      try {
+        const keys = [
+          '@profile_name', '@profile_avatar', '@profile_phone', '@profile_bio',
+          '@profile_prefPriceAlerts', '@profile_prefFlashAlerts', '@profile_prefSplitCart',
+          '@profile_prefTheme', '@profile_savingsGoal', '@profile_orders',
+        ] as const;
+        const map: Record<string, any> = {};
+        await Promise.all(
+          keys.map(async (k) => {
+            const v = await AsyncStorage.getItem(k);
+            if (v !== null) map[k] = JSON.parse(v);
+          })
+        );
+        if (map['@profile_name']) { setProfileName(map['@profile_name']); setEditNameValue(map['@profile_name']); }
+        if (map['@profile_avatar']) setSelectedAvatar(map['@profile_avatar']);
+        if (map['@profile_phone']) setProfilePhone(map['@profile_phone']);
+        if (map['@profile_bio']) setProfileBio(map['@profile_bio']);
+        if (map['@profile_prefPriceAlerts'] !== undefined) setPrefPriceAlerts(map['@profile_prefPriceAlerts']);
+        if (map['@profile_prefFlashAlerts'] !== undefined) setPrefFlashAlerts(map['@profile_prefFlashAlerts']);
+        if (map['@profile_prefSplitCart'] !== undefined) setPrefSplitCart(map['@profile_prefSplitCart']);
+        if (map['@profile_prefTheme']) setPrefTheme(map['@profile_prefTheme']);
+        if (map['@profile_savingsGoal']) setSavingsGoal(map['@profile_savingsGoal']);
+        if (Array.isArray(map['@profile_orders'])) setOrders(map['@profile_orders']);
+      } catch { /* first launch fallback */ }
+    })();
+  }, []);
+
+  // Load persisted price alerts on mount
+  useEffect(() => {
+    (async () => {
+      try {
+        const stored = await AsyncStorage.getItem('@price_alerts');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) setPriceAlerts(parsed);
+        }
+      } catch { /* first launch */ }
+    })();
+  }, []);
+
   // Auth initialization
   useEffect(() => {
     supabase.auth.getSession()
@@ -1304,8 +1995,12 @@ export default function App() {
         if (session) {
           setIsLoggedIn(true);
           const name = session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'User';
-          setCurrentUser({ name, email: session.user.email! });
-          setProfileName(name);
+          const email = session.user.email ?? '';
+          setCurrentUser({ name, email });
+          // Prefer user's own AsyncStorage name if already set; otherwise use the DB name
+          setProfileName((prev) => prev.trim() === '' ? name : prev);
+          setEditNameValue((prev) => prev.trim() === '' ? name : prev);
+          setProfileEmail((prev) => prev === '' ? email : prev);
         }
       })
       .catch((err) => {
@@ -1315,18 +2010,21 @@ export default function App() {
         setIsAuthLoading(false);
       });
 
-
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         setIsLoggedIn(true);
         const name = session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'User';
-        setCurrentUser({ name, email: session.user.email! });
-        setProfileName(name);
+        const email = session.user.email ?? '';
+        setCurrentUser({ name, email });
 
         // Only show welcome toast on actual sign-in, not on session restore
         if (event === 'SIGNED_IN') {
+          // Set DB name only if user has no custom name saved
+          setProfileName((prev) => prev.trim() === '' ? name : prev);
+          setEditNameValue((prev) => prev.trim() === '' ? name : prev);
+          setProfileEmail((prev) => prev === '' ? email : prev);
           setShowAuthModal(false);
-          const firstName = name.split(' ')[0];
+          const firstName = (profileName.trim() || name).split(' ')[0];
           setWelcomeToast(`Welcome back, ${firstName}! 👋`);
           welcomeToastAnim.setValue(0);
           welcomeToastSlide.setValue(-60);
@@ -1544,6 +2242,45 @@ export default function App() {
   useEffect(() => { loadProductsRef.current = loadProducts; }, [loadProducts]);
   useEffect(() => { loadFlashDealsRef.current = loadFlashDeals; }, [loadFlashDeals]);
 
+  // ─ Price alert checker ─────────────────────────────────────────────
+  const priceAlertsRef = useRef<PriceAlert[]>([]);
+  useEffect(() => { priceAlertsRef.current = priceAlerts; }, [priceAlerts]);
+
+  const checkPriceAlerts = useCallback((products: GroceryItem[], alerts: PriceAlert[]) => {
+    const active = alerts.filter(a => a.isActive);
+    if (active.length === 0) return;
+    let fired = false;
+    const updated = alerts.map(alert => {
+      if (!alert.isActive) return alert;
+      const product = products.find(p => p.id === alert.productId);
+      if (!product) return alert;
+      let bestPrice = Infinity;
+      let bestStoreName = '';
+      for (const [sId, d] of Object.entries(product.stores) as [string, { price: number; inStock: boolean }][]) {
+        if (d.inStock && d.price < bestPrice) {
+          bestPrice = d.price;
+          bestStoreName = STORES[sId]?.name ?? sId;
+        }
+      }
+      if (bestPrice !== Infinity && bestPrice <= alert.targetPrice) {
+        if (!fired) {
+          fired = true;
+          setFiredAlertToast({ productId: alert.productId, productName: alert.productName, price: bestPrice, storeName: bestStoreName });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+        return { ...alert, isActive: false };
+      }
+      return alert;
+    });
+    if (fired) {
+      setPriceAlerts(updated);
+      AsyncStorage.setItem('@price_alerts', JSON.stringify(updated)).catch(() => {});
+    }
+  }, []);
+
+  const checkPriceAlertsRef = useRef(checkPriceAlerts);
+  useEffect(() => { checkPriceAlertsRef.current = checkPriceAlerts; }, [checkPriceAlerts]);
+
   // 60-second auto-poll — guarded so concurrent fetches never pile up.
   // Empty dep array: interval is created once and always calls through the refs above.
   useEffect(() => {
@@ -1551,7 +2288,8 @@ export default function App() {
       if (isPollingRef.current) return;
       isPollingRef.current = true;
       try {
-        await Promise.all([loadProductsRef.current(true), loadFlashDealsRef.current()]);
+        const [freshProducts] = await Promise.all([loadProductsRef.current(true), loadFlashDealsRef.current()]);
+        if (freshProducts) checkPriceAlertsRef.current(freshProducts, priceAlertsRef.current);
       } finally {
         isPollingRef.current = false;
       }
@@ -1562,7 +2300,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // intentionally empty — uses refs above to always get latest callbacks
 
-  // Derived: filtered items (client-side filter on top of server data)
+  // Derived: filtered items (client-side filter on top of server data with smart filters)
   const items = useMemo(() => {
     let filtered = allProducts;
     if (searchQuery) {
@@ -1574,8 +2312,22 @@ export default function App() {
     if (selectedCategory !== 'All') {
       filtered = filtered.filter((p) => p.category === selectedCategory);
     }
+
+    // Active store radar highlight filter
+    if (activeStoreHighlight) {
+      filtered = filtered.filter((p) => {
+        const storePrices = Object.entries(p.stores);
+        let minPrice = Infinity;
+        let bestId = '';
+        for (const [k, d] of storePrices) {
+          if (d.inStock && d.price < minPrice) { minPrice = d.price; bestId = k; }
+        }
+        return bestId === activeStoreHighlight;
+      });
+    }
+
     return filtered;
-  }, [allProducts, searchQuery, selectedCategory]);
+  }, [allProducts, searchQuery, selectedCategory, activeStoreHighlight]);
 
   // Derived: flash deal items enriched with product data
   const flashDealItems = useMemo(() =>
@@ -1671,6 +2423,49 @@ export default function App() {
     });
   }, []);
 
+  // ─ Price Alert helpers ──────────────────────────────────────────────
+  const saveAlert = useCallback((productId: string, targetPrice: number) => {
+    const product = allProducts.find(p => p.id === productId);
+    if (!product) return;
+    setPriceAlerts(prev => {
+      const existing = prev.find(a => a.productId === productId);
+      let updated: PriceAlert[];
+      if (existing) {
+        updated = prev.map(a => a.productId === productId ? { ...a, targetPrice, isActive: true } : a);
+      } else {
+        const newAlert: PriceAlert = {
+          id: `alert-${Date.now()}`,
+          productId,
+          productName: product.name,
+          productImage: product.image,
+          targetPrice,
+          pincode: selectedPincode.code,
+          createdAt: new Date().toISOString(),
+          isActive: true,
+        };
+        updated = [...prev, newAlert];
+      }
+      AsyncStorage.setItem('@price_alerts', JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+    setIsPriceAlertModalVisible(false);
+    setAlertTargetProduct(null);
+  }, [allProducts, selectedPincode.code]);
+
+  const deleteAlert = useCallback((productId: string) => {
+    setPriceAlerts(prev => {
+      const updated = prev.filter(a => a.productId !== productId);
+      AsyncStorage.setItem('@price_alerts', JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+    setIsPriceAlertModalVisible(false);
+    setAlertTargetProduct(null);
+  }, []);
+
+  const getAlertForProduct = useCallback((productId: string): PriceAlert | null => {
+    return priceAlerts.find(a => a.productId === productId && a.isActive) ?? null;
+  }, [priceAlerts]);
+
   // Best deal helper — wrapped in useCallback so identity is stable across renders,
   // preventing listHeader useMemo from invalidating on every render cycle.
   const getBestDeal = useCallback((product: GroceryItem) => {
@@ -1709,8 +2504,43 @@ export default function App() {
       setShowAuthModal(true);
       return;
     }
+    const storeName = optimizationStrategy === 'split'
+      ? 'Multi-Store'
+      : (cheapestSingleStore?.storeName ?? 'Best Store');
+    const orderItems = cart.map((ci) => {
+      let storeKey = Object.keys(ci.product.stores)[0];
+      if (optimizationStrategy === 'split') {
+        // Find which allocation contains this product
+        const found = Object.entries(splitCartResults.allocations).find(([, alloc]) =>
+          alloc.items.some((it) => it.product.id === ci.product.id)
+        );
+        if (found) storeKey = found[0];
+      } else {
+        storeKey = cheapestSingleStore?.storeId ?? storeKey;
+      }
+      const storeData = (ci.product.stores as Record<string, { price: number; inStock: boolean }>)[storeKey];
+      const price = storeData ? storeData.price * ci.quantity : 0;
+      return { name: ci.product.name, price };
+    });
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const newOrder: Order = {
+      id: `ORD-${Date.now().toString(36).toUpperCase()}`,
+      date: dateStr,
+      store: storeName,
+      total: optimizationStrategy === 'split'
+        ? splitCartResults.grandTotal
+        : (cheapestSingleStore?.grandTotal ?? 0),
+      saved: orderSavings,
+      items: orderItems,
+    };
     setTotalSaved((prev) => prev + orderSavings);
     setOrderCount((prev) => prev + 1);
+    setOrders((prev) => {
+      const updated = [newOrder, ...prev];
+      AsyncStorage.setItem('@profile_orders', JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
     Alert.alert(
       '🎉 Order Placed!',
       `You saved ₹${orderSavings} on this order!\nLifetime savings: ₹${totalSaved + orderSavings}`,
@@ -1725,6 +2555,25 @@ export default function App() {
       Alert.alert('🏆 Savings Milestone!', "You've saved over ₹100 using SmartCart! Keep comparing for more deals.");
     }
   }, [totalSaved, notificationShown]);
+
+  // Animate the price-drop alert banner when it fires
+  useEffect(() => {
+    if (firedAlertToast) {
+      firedAlertAnim.setValue(0);
+      firedAlertSlide.setValue(-80);
+      Animated.parallel([
+        Animated.timing(firedAlertAnim, { toValue: 1, duration: 350, useNativeDriver: true }),
+        Animated.spring(firedAlertSlide, { toValue: 0, friction: 7, tension: 40, useNativeDriver: true }),
+      ]).start();
+      const timer = setTimeout(() => {
+        Animated.parallel([
+          Animated.timing(firedAlertAnim, { toValue: 0, duration: 280, useNativeDriver: true }),
+          Animated.timing(firedAlertSlide, { toValue: -80, duration: 250, useNativeDriver: true }),
+        ]).start(() => setFiredAlertToast(null));
+      }, 4500);
+      return () => clearTimeout(timer);
+    }
+  }, [firedAlertToast]);
 
   // Profile open/close animation
   useEffect(() => {
@@ -1785,11 +2634,15 @@ export default function App() {
   // Savings-goal adjust with pulse animation
   const adjustGoal = useCallback((delta: number) => {
     Haptics.selectionAsync();
-    setSavingsGoal(prev => Math.max(100, prev + delta));
+    setSavingsGoal(prev => {
+      const next = Math.max(100, prev + delta);
+      persistProfile({ savingsGoal: next });
+      return next;
+    });
     setGoalSet(true);
     goalPulse.setValue(0.85);
     Animated.spring(goalPulse, { toValue: 1, friction: 4, useNativeDriver: true }).start();
-  }, [goalPulse]);
+  }, [goalPulse, persistProfile]);
 
   // Avatar tap bounce
   const bounceAvatar = useCallback(() => {
@@ -1826,17 +2679,7 @@ export default function App() {
     return base;
   }, [totalSaved]);
 
-  const mockOrders = useMemo(() => {
-    if (orderCount === 0) return [];
-    return Array.from({ length: Math.min(orderCount, 3) }, (_, i) => ({
-      id: `ORD-${1000 + i}`,
-      items: 3 + i,
-      store: ['Blinkit', 'Zepto', 'Swiggy Instamart'][i % 3],
-      total: 180 + i * 45,
-      saved: 18 + i * 8,
-      date: ['Today', 'Yesterday', '2 days ago'][i],
-    }));
-  }, [orderCount]);
+  // orders state replaces static mockOrders — see handleCheckout
 
   const activeAddress = useMemo(() => {
     if (!activeAddressId || !Array.isArray(savedAddresses)) return null;
@@ -1844,7 +2687,6 @@ export default function App() {
   }, [activeAddressId, savedAddresses]);
 
   // ─ Memoized FlatList header ──────────────────────────────────────
-  // NOTE: must be above ALL conditional returns to keep hook count stable.
   const listHeader = useMemo(() => (
     <>
       {/* ─── CATEGORY PILLS ─── */}
@@ -1860,21 +2702,88 @@ export default function App() {
           return (
             <TouchableOpacity
               key={cat}
-              onPress={() => setSelectedCategory(catKey)}
-              style={[styles.categoryPill, isActive && styles.categoryPillActive]}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setSelectedCategory(catKey);
+              }}
+              style={[
+                styles.categoryPill,
+                { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.pillBorder },
+                isActive && styles.categoryPillActive
+              ]}
             >
-              <Text style={[styles.categoryText, isActive && styles.categoryTextActive]}>{cat}</Text>
+              <Text style={[
+                styles.categoryText,
+                { color: activeTheme.textSecondary },
+                isActive && styles.categoryTextActive
+              ]}>{cat}</Text>
             </TouchableOpacity>
           );
         })}
       </ScrollView>
+
+      {/* ─── SLEEK STORE COMPARISON STRIP ─── */}
+      {selectedCategory === 'All' && searchQuery === '' && (
+        <View style={styles.storeFilterSection}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storeFilterScroll}>
+            <TouchableOpacity
+              style={[
+                styles.storeFilterPill,
+                !activeStoreHighlight && styles.storeFilterPillActiveAll
+              ]}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setActiveStoreHighlight(null);
+              }}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.storeFilterPillText, !activeStoreHighlight && styles.storeFilterPillTextActiveAll]}>
+                ⚡ All Stores
+              </Text>
+            </TouchableOpacity>
+
+            {Object.values(STORES).map((s) => {
+              const isSelected = activeStoreHighlight === s.id;
+              return (
+                <TouchableOpacity
+                  key={s.id}
+                  style={[
+                    styles.storeFilterPill,
+                    { borderColor: isSelected ? s.color : 'rgba(255,255,255,0.06)' },
+                    isSelected && { backgroundColor: s.color + '20', borderWidth: 1.5 }
+                  ]}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setActiveStoreHighlight(isSelected ? null : s.id);
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <View style={[styles.storeDot, { backgroundColor: s.color, width: 7, height: 7, borderRadius: 3.5 }]} />
+                  <Text style={[
+                    styles.storeFilterPillText,
+                    { color: activeTheme.textSecondary },
+                    isSelected && { color: isDarkTheme ? '#ffffff' : s.color, fontWeight: '800' }
+                  ]}>
+                    {s.name}
+                  </Text>
+                  {isSelected && (
+                    <View style={[styles.storeFilterCheck, { backgroundColor: s.color }]}>
+                      <Text style={{ fontSize: 9, color: '#0B0F19', fontWeight: '900' }}>✓</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
       {/* ─── FLASH DEALS CAROUSEL ─── */}
       {selectedCategory === 'All' && searchQuery === '' && (
         <View style={styles.flashSection}>
           <View style={styles.sectionTitleRow}>
             <Flame size={16} color="#F59E0B" />
-            <Text style={styles.sectionTitle}> Flash Deals</Text>
+            <Text style={[styles.sectionTitle, { color: activeTheme.text }]}> Flash Deals</Text>
             <View style={styles.timerBadge}>
               <Clock size={10} color="#F59E0B" />
               <Text style={styles.timerBadgeText}> {flashTimer}</Text>
@@ -1887,7 +2796,13 @@ export default function App() {
               return (
                 <FadeCard key={fd.productId} delay={idx * 80}>
                   <TouchableOpacity
-                    style={[styles.flashCard, { borderColor: (fd.accent ?? '#38BDF8') + '55' }]}
+                    style={[
+                      styles.flashCard,
+                      {
+                        backgroundColor: activeTheme.card,
+                        borderColor: isDarkTheme ? (fd.accent ?? '#38BDF8') + '55' : 'rgba(0,0,0,0.08)'
+                      }
+                    ]}
                     onPress={() => setSelectedProduct(fd.product!)}
                     activeOpacity={0.85}
                   >
@@ -1896,9 +2811,9 @@ export default function App() {
                       <Flame size={9} color={fd.accent ?? '#38BDF8'} />
                       <Text style={[styles.flashTagText, { color: fd.accent ?? '#38BDF8' }]}> {fd.tag}</Text>
                     </View>
-                    <Text style={styles.flashName} numberOfLines={1}>{fd.product.name}</Text>
+                    <Text style={[styles.flashName, { color: activeTheme.text }]} numberOfLines={1}>{fd.product.name}</Text>
                     <View style={styles.flashBottom}>
-                      <Text style={styles.flashPrice}>₹{Math.round(best.price * (1 - fd.discountPercent / 100))}</Text>
+                      <Text style={[styles.flashPrice, { color: activeTheme.text }]}>₹{Math.round(best.price * (1 - fd.discountPercent / 100))}</Text>
                       <View style={[styles.flashDiscount, { backgroundColor: fd.accent ?? '#38BDF8' }]}>
                         <Text style={styles.flashDiscountText}>{fd.discountPercent}% OFF</Text>
                       </View>
@@ -1911,37 +2826,25 @@ export default function App() {
         </View>
       )}
 
-      {/* ─── STORE LEGEND STRIP ─── */}
-      {selectedCategory === 'All' && searchQuery === '' && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storeLegend}>
-          {Object.values(STORES).map((s) => (
-            <View key={s.id} style={styles.storeLegendItem}>
-              <View style={[styles.storeDot, { backgroundColor: s.color }]} />
-              <Text style={styles.storeLegendText}>{s.name}</Text>
-            </View>
-          ))}
-          <Text style={styles.storeLegendHint}>  · tap a product to compare</Text>
-        </ScrollView>
-      )}
-
       {/* ─── PRODUCT GRID HEADER ─── */}
       <View style={styles.gridHeader}>
-        <Text style={styles.gridHeaderText}>
+        <Text style={[styles.gridHeaderText, { color: activeTheme.textMuted }]}>
           {items.length} products{isLoading ? ' · refreshing…' : ''}
+          {activeStoreHighlight ? ` · filtered by ${STORES[activeStoreHighlight]?.name}` : ''}
         </Text>
         <View style={styles.gridHeaderRight}>
           {lastUpdated ? (
             <>
               <Leaf size={11} color="#10B981" />
               <Text style={styles.gridHeaderSub}>
-                {' '}Updated {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                {' '}Live Prices
               </Text>
             </>
           ) : null}
         </View>
       </View>
     </>
-  ), [selectedCategory, searchQuery, flashDealItems, flashTimer, items.length, isLoading, lastUpdated, getBestDeal]);
+  ), [selectedCategory, searchQuery, flashDealItems, flashTimer, items.length, isLoading, lastUpdated, getBestDeal, activeStoreHighlight, dealRouletteRevealed, dealRouletteTip, rouletteRotate, activeTheme, isDarkTheme]);
 
   // ─ Memoized renderItem ───────────────────────────────────────────
   // Also above all conditional returns for the same reason.
@@ -1949,6 +2852,7 @@ export default function App() {
     <ProductCard
       item={item}
       index={index}
+      isDark={isDarkTheme}
       cartCount={getCartCount(item.id)}
       isWished={wishlist.has(item.id)}
       onPress={setSelectedProduct}
@@ -1956,7 +2860,7 @@ export default function App() {
       onRemoveFromCart={removeFromCart}
       onToggleWishlist={toggleWishlist}
     />
-  ), [getCartCount, wishlist, addToCart, removeFromCart, toggleWishlist]);
+  ), [getCartCount, wishlist, addToCart, removeFromCart, toggleWishlist, isDarkTheme]);
 
   if (showSplash || isAuthLoading) return <SplashScreen onDone={() => setShowSplash(false)} />;
 
@@ -2006,8 +2910,8 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#080C14" />
+      <SafeAreaView style={[styles.container, { backgroundColor: activeTheme.bg }]}>
+        <StatusBar barStyle={activeTheme.statusBarStyle} backgroundColor={activeTheme.bg} />
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -2015,10 +2919,10 @@ export default function App() {
         >
 
           {/* ─── HEADER ─── */}
-          <View style={styles.header}>
+          <View style={[styles.header, { backgroundColor: activeTheme.header, borderBottomColor: activeTheme.border }]}>
             <View style={styles.headerRow}>
               <View>
-                <Text style={styles.brandTitle}>SmartCart 🛒</Text>
+                <Text style={[styles.brandTitle, { color: activeTheme.text }]}>SmartCart 🛒</Text>
                 <View style={styles.headerSubRow}>
                   <Flame size={11} color="#F59E0B" />
                   <Text style={styles.brandSubtitle}> Flash deals end in </Text>
@@ -2036,12 +2940,15 @@ export default function App() {
                 )}
 
                 {/* Location */}
-                <TouchableOpacity style={styles.pincodeSelector} onPress={() => openSavedAddressesModal('home')}>
+                <TouchableOpacity
+                  style={[styles.pincodeSelector, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}
+                  onPress={() => openSavedAddressesModal('home')}
+                >
                   <MapPin size={13} color="#38BDF8" />
                   <Text style={styles.pincodeText}>
                     {activeAddress ? activeAddress.label : selectedPincode.code}
                   </Text>
-                  <ChevronDown size={11} color="#94A3B8" />
+                  <ChevronDown size={11} color={activeTheme.textSecondary} />
                 </TouchableOpacity>
 
                 {/* Profile / Sign In */}
@@ -2074,12 +2981,12 @@ export default function App() {
             </View>
 
             {/* Search */}
-            <View style={styles.searchContainer}>
-              <Search size={16} color={searchInput.length > 0 ? '#38BDF8' : '#94A3B8'} style={{ marginRight: 8 }} />
+            <View style={[styles.searchContainer, { backgroundColor: activeTheme.searchBg, borderWidth: 1, borderColor: activeTheme.border }]}>
+              <Search size={16} color={searchInput.length > 0 ? '#38BDF8' : activeTheme.textSecondary} style={{ marginRight: 8 }} />
               <TextInput
                 placeholder="Search milk, apples, chips..."
-                placeholderTextColor="#4B5563"
-                style={styles.searchInput}
+                placeholderTextColor={activeTheme.searchPlaceholder}
+                style={[styles.searchInput, { color: activeTheme.searchInputText }]}
                 value={searchInput}
                 onChangeText={handleSearchChange}
                 returnKeyType="search"
@@ -2119,8 +3026,8 @@ export default function App() {
                 {searchQuery ? (
                   <>
                     <Text style={{ fontSize: 40, marginBottom: 12 }}>🔍</Text>
-                    <Text style={styles.emptyText}>No results for "{searchQuery}"</Text>
-                    <Text style={styles.emptySubtext}>Try a different spelling or browse a category below</Text>
+                    <Text style={[styles.emptyText, { color: activeTheme.text }]}>No results for "{searchQuery}"</Text>
+                    <Text style={[styles.emptySubtext, { color: activeTheme.textMuted }]}>Try a different spelling or browse a category below</Text>
                     <TouchableOpacity
                       onPress={() => { setSearchInput(''); setSearchQuery(''); Haptics.selectionAsync(); }}
                       style={{ marginTop: 16, backgroundColor: 'rgba(56,189,248,0.12)', borderRadius: 20, paddingVertical: 10, paddingHorizontal: 22, borderWidth: 1, borderColor: 'rgba(56,189,248,0.3)' }}
@@ -2132,18 +3039,25 @@ export default function App() {
                         <TouchableOpacity
                           key={s}
                           onPress={() => { const v = s; setSearchInput(v); setSearchQuery(v); }}
-                          style={{ backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' }}
+                          style={{
+                            backgroundColor: activeTheme.pillBg,
+                            borderRadius: 12,
+                            paddingVertical: 8,
+                            paddingHorizontal: 16,
+                            borderWidth: 1,
+                            borderColor: activeTheme.border
+                          }}
                         >
-                          <Text style={{ color: '#94A3B8', fontSize: 13 }}>🔎 Try "{s}"</Text>
+                          <Text style={{ color: activeTheme.textSecondary, fontSize: 13 }}>🔎 Try "{s}"</Text>
                         </TouchableOpacity>
                       ))}
                     </View>
                   </>
                 ) : (
                   <>
-                    <AlertTriangle size={40} color="#374151" />
-                    <Text style={styles.emptyText}>No products in this category</Text>
-                    <Text style={styles.emptySubtext}>Try a different filter above</Text>
+                    <AlertTriangle size={40} color={activeTheme.textMuted} />
+                    <Text style={[styles.emptyText, { color: activeTheme.text }]}>No products in this category</Text>
+                    <Text style={[styles.emptySubtext, { color: activeTheme.textMuted }]}>Try a different filter above</Text>
                   </>
                 )}
               </View>
@@ -2168,6 +3082,76 @@ export default function App() {
             </PulsingView>
           )}
 
+          {/* ─── FLOATING MYSTERY BARGAIN RADAR (BOTTOM-RIGHT) ─── */}
+          <View style={[styles.floatingBargainContainer, totalCartItems > 0 && { bottom: 82 }]}>
+            {dealRouletteRevealed ? (
+              <Animated.View style={styles.floatingBargainExpanded}>
+                <View style={styles.floatingBargainHeader}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Text style={{ fontSize: 16 }}>🎁</Text>
+                    <Text style={styles.floatingBargainTitle}>{dealRouletteTip.title}</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setDealRouletteRevealed(false);
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <X size={14} color="#94A3B8" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.floatingBargainDesc}>{dealRouletteTip.desc}</Text>
+                <View style={styles.floatingBargainFooter}>
+                  <View style={styles.floatingBargainCodeBadge}>
+                    <Text style={styles.floatingBargainCodeText}>{dealRouletteTip.code}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.floatingBargainAction}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      setActiveStoreHighlight('zepto');
+                      setDealRouletteRevealed(false);
+                    }}
+                  >
+                    <Text style={styles.floatingBargainActionText}>Show {dealRouletteTip.store} Wins →</Text>
+                  </TouchableOpacity>
+                </View>
+              </Animated.View>
+            ) : (
+              <TouchableOpacity
+                style={styles.floatingBargainPill}
+                onPress={() => {
+                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                  rouletteRotate.setValue(0);
+                  Animated.spring(rouletteRotate, { toValue: 1, friction: 4, tension: 40, useNativeDriver: true }).start();
+                  setDealRouletteRevealed(true);
+                }}
+                activeOpacity={0.88}
+              >
+                <Animated.Text
+                  style={[
+                    styles.floatingBargainIcon,
+                    {
+                      transform: [{
+                        rotate: rouletteRotate.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
+                      }]
+                    }
+                  ]}
+                >
+                  🎲
+                </Animated.Text>
+                <View style={{ marginRight: 2 }}>
+                  <Text style={styles.floatingBargainPillTitle}>Mystery Radar</Text>
+                  <Text style={styles.floatingBargainPillSub}>Secret Deal 🔥</Text>
+                </View>
+                <View style={styles.floatingBargainPillBadge}>
+                  <Sparkles size={11} color="#0B0F19" />
+                </View>
+              </TouchableOpacity>
+            )}
+          </View>
+
           {/* ═══════════════════════════════════════════ */}
           {/* ─── PROFILE MODAL ─── */}
           <Modal visible={isProfileVisible} animationType="slide" transparent onRequestClose={() => setIsProfileVisible(false)}>
@@ -2176,11 +3160,15 @@ export default function App() {
               <Animated.View
                 style={[
                   styles.profileSheet,
-                  { transform: [{ translateY: profileSlideAnim.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }) }] }
+                  {
+                    backgroundColor: activeTheme.surface,
+                    borderColor: activeTheme.border,
+                    transform: [{ translateY: profileSlideAnim.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }) }]
+                  }
                 ]}
               >
                 {/* Drag handle */}
-                <View style={styles.sheetHandle} />
+                <View style={[styles.sheetHandle, { backgroundColor: isDarkTheme ? '#1E293B' : '#E2E8F0' }]} />
 
                 <ScrollView showsVerticalScrollIndicator={false} bounces>
 
@@ -2231,7 +3219,7 @@ export default function App() {
                         />
                         <TouchableOpacity
                           style={styles.nameEditConfirm}
-                          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setProfileName(editNameValue.trim() || profileName); setIsEditingName(false); }}
+                          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); const v = editNameValue.trim() || profileName; setProfileName(v); setIsEditingName(false); persistProfile({ name: v }); }}
                         >
                           <Check size={14} color="#10B981" />
                         </TouchableOpacity>
@@ -2263,6 +3251,11 @@ export default function App() {
 
                     <Text style={styles.profileLocation}>{selectedPincode.city} · {selectedPincode.code}</Text>
 
+                    {/* Bio tagline */}
+                    {profileBio.trim().length > 0 && (
+                      <Text style={styles.profileBioText}>{profileBio}</Text>
+                    )}
+
                     {/* Animated tier progress bar */}
                     {membershipTier.next ? (
                       <View style={styles.tierProgressContainer}>
@@ -2286,28 +3279,46 @@ export default function App() {
                   </View>
 
                   {/* ══ TAB BAR ══ */}
-                  <View style={styles.profileTabBar}>
-                    {(['overview', 'analytics', 'wishlist', 'activity', 'settings'] as const).map((tab) => (
-                      <TouchableOpacity
-                        key={tab}
-                        style={[styles.profileTab, profileTab === tab && styles.profileTabActive]}
-                        onPress={() => { Haptics.selectionAsync(); setProfileTab(tab); }}
-                        activeOpacity={0.75}
-                      >
-                        <Text style={[styles.profileTabText, profileTab === tab && styles.profileTabTextActive, { fontSize: 10 }]}>
-                          {tab === 'overview' ? '👤 Overview' : tab === 'analytics' ? '📊 Analytics' : tab === 'wishlist' ? '❤️ Wishlist' : tab === 'activity' ? '🕐 Activity' : '⚙️ Settings'}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={{ backgroundColor: activeTheme.surface, borderBottomWidth: 1, borderBottomColor: activeTheme.border }}
+                    contentContainerStyle={styles.profileTabBar}
+                  >
+                    {(['overview', 'analytics', 'wishlist', 'alerts', 'activity', 'settings'] as const).map((tab) => {
+                      const activeAlertsCount = priceAlerts.filter(a => a.isActive).length;
+                      return (
+                        <TouchableOpacity
+                          key={tab}
+                          style={[styles.profileTab, profileTab === tab && styles.profileTabActive]}
+                          onPress={() => { Haptics.selectionAsync(); setProfileTab(tab); }}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.profileTabText, profileTab === tab && styles.profileTabTextActive, { fontSize: 10 }]}>
+                            {tab === 'overview'
+                              ? '👤 Overview'
+                              : tab === 'analytics'
+                                ? '📊 Analytics'
+                                : tab === 'wishlist'
+                                  ? '❤️ Wishlist'
+                                  : tab === 'alerts'
+                                    ? `🔔 Alerts${activeAlertsCount > 0 ? ` (${activeAlertsCount})` : ''}`
+                                    : tab === 'activity'
+                                      ? '🕐 Activity'
+                                      : '⚙️ Settings'}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
 
                   {/* ══ QUICK ACTIONS ══ */}
-                  <View style={styles.quickActionsRow}>
+                  <View style={[styles.quickActionsRow, { backgroundColor: activeTheme.surface, borderBottomColor: activeTheme.border }]}>
                     {([
                       { icon: '🛒', label: 'Go Shop', color: '#10B981', onPress: () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setIsProfileVisible(false); } },
+                      { icon: '🔔', label: 'Alerts', color: '#38BDF8', onPress: () => { Haptics.selectionAsync(); setProfileTab('alerts'); } },
                       { icon: '❤️', label: 'Wishlist', color: '#F43F5E', onPress: () => { Haptics.selectionAsync(); setProfileTab('wishlist'); } },
-                      { icon: '📊', label: 'Analytics', color: '#38BDF8', onPress: () => { Haptics.selectionAsync(); setProfileTab('analytics'); } },
-                      { icon: '⚙️', label: 'Settings', color: '#A78BFA', onPress: () => { Haptics.selectionAsync(); setProfileTab('settings'); } },
+                      { icon: '📊', label: 'Analytics', color: '#A78BFA', onPress: () => { Haptics.selectionAsync(); setProfileTab('analytics'); } },
                     ] as { icon: string; label: string; color: string; onPress: () => void }[]).map((a) => (
                       <TouchableOpacity key={a.label} style={[styles.quickActionChip, { borderColor: a.color + '55' }]} onPress={a.onPress} activeOpacity={0.7}>
                         <Text style={{ fontSize: 16 }}>{a.icon}</Text>
@@ -2317,7 +3328,7 @@ export default function App() {
                   </View>
 
                   {/* ══ ANIMATED STATS ROW ══ */}
-                  <View style={styles.profileStatsRow}>
+                  <View style={[styles.profileStatsRow, { backgroundColor: activeTheme.surface, borderBottomColor: activeTheme.border }]}>
                     {[
                       { anim: statAnim0, icon: <Wallet size={16} color="#10B981" />, val: `₹${totalSaved}`, label: 'Total Saved', color: '#10B981', onPress: () => setProfileTab('overview') },
                       { anim: statAnim1, icon: <Heart size={16} color="#F43F5E" />, val: `${wishlist.size}`, label: 'Wishlist', color: '#F43F5E', onPress: () => setProfileTab('overview') },
@@ -2330,7 +3341,7 @@ export default function App() {
                         ]}>
                           <View style={{ marginBottom: 4 }}>{stat.icon}</View>
                           <Text style={[styles.profileStatValue, { color: stat.color }]}>{stat.val}</Text>
-                          <Text style={styles.profileStatLabel}>{stat.label}</Text>
+                          <Text style={[styles.profileStatLabel, { color: activeTheme.textMuted }]}>{stat.label}</Text>
                         </Animated.View>
                       </TouchableOpacity>
                     ))}
@@ -2339,13 +3350,30 @@ export default function App() {
                   {/* ══ TAB: OVERVIEW ══ */}
                   {profileTab === 'overview' && (
                     <>
+                    {/* Contact info chips */}
+                    {(profileEmail || profilePhone) && (
+                      <View style={styles.contactChipsRow}>
+                        {profileEmail ? (
+                          <View style={styles.contactChip}>
+                            <Mail size={11} color="#38BDF8" />
+                            <Text style={styles.contactChipText} numberOfLines={1}>{profileEmail}</Text>
+                          </View>
+                        ) : null}
+                        {profilePhone ? (
+                          <View style={[styles.contactChip, { borderColor: 'rgba(16,185,129,0.3)' }]}>
+                            <Text style={{ fontSize: 11 }}>📞</Text>
+                            <Text style={[styles.contactChipText, { color: '#10B981' }]}>{profilePhone}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    )}
                       {/* Wishlist preview */}
                       {wishlist.size > 0 && (
                         <View style={styles.profileSection}>
                           <View style={styles.profileSectionHeader}>
                             <Heart size={14} color="#F43F5E" />
-                            <Text style={styles.profileSectionTitle}> My Wishlist</Text>
-                            <Text style={styles.profileSectionCount}>{wishlist.size} items</Text>
+                            <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> My Wishlist</Text>
+                            <Text style={[styles.profileSectionCount, { color: activeTheme.textMuted }]}>{wishlist.size} items</Text>
                           </View>
                           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                             {allProducts.filter(p => wishlist.has(p.id)).map(p => {
@@ -2353,12 +3381,12 @@ export default function App() {
                               return (
                                 <TouchableOpacity
                                   key={p.id}
-                                  style={styles.profileWishCard}
+                                  style={[styles.profileWishCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}
                                   onPress={() => { setIsProfileVisible(false); setSelectedProduct(p); }}
                                   activeOpacity={0.8}
                                 >
                                   <Image source={{ uri: p.image }} style={styles.profileWishImg} />
-                                  <Text style={styles.profileWishName} numberOfLines={1}>{p.name}</Text>
+                                  <Text style={[styles.profileWishName, { color: activeTheme.textSecondary }]} numberOfLines={1}>{p.name}</Text>
                                   <Text style={[styles.profileWishPrice, { color: best.color }]}>₹{best.price}</Text>
                                 </TouchableOpacity>
                               );
@@ -2371,22 +3399,22 @@ export default function App() {
                       <View style={styles.profileSection}>
                         <View style={styles.profileSectionHeader}>
                           <TrendingDown size={14} color="#10B981" />
-                          <Text style={styles.profileSectionTitle}> Savings Summary</Text>
+                          <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> Savings Summary</Text>
                         </View>
-                        <View style={styles.savingsCard}>
+                        <View style={[styles.savingsCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}>
                           {[
                             { label: 'Lifetime Savings', val: `₹${totalSaved}`, color: '#10B981' },
                             { label: 'Orders Placed', val: `${orderCount}` },
                             { label: 'Avg Saving/Order', val: `₹${orderCount > 0 ? Math.round(totalSaved / orderCount) : 0}` },
                             { label: 'Current Location', val: selectedPincode.city },
                           ].map((row, i) => (
-                            <View key={i} style={styles.savingsRow}>
-                              <Text style={styles.savingsRowLabel}>{row.label}</Text>
-                              <Text style={[styles.savingsRowValue, row.color ? { color: row.color } : {}]}>{row.val}</Text>
+                            <View key={i} style={[styles.savingsRow, { borderBottomColor: activeTheme.border }]}>
+                              <Text style={[styles.savingsRowLabel, { color: activeTheme.textSecondary }]}>{row.label}</Text>
+                              <Text style={[styles.savingsRowValue, { color: row.color ?? activeTheme.text }]}>{row.val}</Text>
                             </View>
                           ))}
-                          <View style={styles.savingsRow}>
-                            <Text style={styles.savingsRowLabel}>Live Data</Text>
+                          <View style={[styles.savingsRow, { borderBottomColor: activeTheme.border }]}>
+                            <Text style={[styles.savingsRowLabel, { color: activeTheme.textSecondary }]}>Live Data</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981', marginRight: 4 }} />
                               <Text style={[styles.savingsRowValue, { color: '#10B981' }]}>Connected</Text>
@@ -2399,8 +3427,8 @@ export default function App() {
                       <View style={styles.profileSection}>
                         <View style={styles.profileSectionHeader}>
                           <Award size={14} color="#F59E0B" />
-                          <Text style={styles.profileSectionTitle}> Badges & Achievements</Text>
-                          <Text style={styles.profileSectionCount}>
+                          <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> Badges & Achievements</Text>
+                          <Text style={[styles.profileSectionCount, { color: activeTheme.textMuted }]}>
                             {achievements.filter(a => a.unlocked).length} / {achievements.length} unlocked
                           </Text>
                         </View>
@@ -2408,7 +3436,11 @@ export default function App() {
                           {achievements.map((ach) => (
                             <View
                               key={ach.id}
-                              style={[styles.achievementCard, !ach.unlocked && styles.achievementCardLocked]}
+                              style={[
+                                styles.achievementCard,
+                                { backgroundColor: activeTheme.pillBg, borderColor: isDarkTheme ? 'rgba(245,158,11,0.15)' : 'rgba(245,158,11,0.3)' },
+                                !ach.unlocked && { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }
+                              ]}
                             >
                               <Text style={[styles.achievementIcon, !ach.unlocked && { opacity: 0.3 }]}>
                                 {ach.unlocked ? ach.icon : '🔒'}
@@ -2416,13 +3448,13 @@ export default function App() {
                               <Text
                                 style={[
                                   styles.achievementLabel,
-                                  !ach.unlocked && { color: '#64748B' }
+                                  !ach.unlocked && { color: activeTheme.textMuted }
                                 ]}
                                 numberOfLines={1}
                               >
                                 {ach.label}
                               </Text>
-                              <Text style={styles.achievementDesc} numberOfLines={2}>
+                              <Text style={[styles.achievementDesc, { color: activeTheme.textMuted }]} numberOfLines={2}>
                                 {ach.desc}
                               </Text>
                               {ach.unlocked && <View style={styles.achievementUnlockedDot} />}
@@ -2440,10 +3472,10 @@ export default function App() {
                       <View style={styles.profileSection}>
                         <View style={styles.profileSectionHeader}>
                           <BarChart2 size={14} color="#38BDF8" />
-                          <Text style={styles.profileSectionTitle}> Weekly Savings Trend</Text>
-                          <Text style={styles.profileSectionCount}>Last 7 days</Text>
+                          <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> Weekly Savings Trend</Text>
+                          <Text style={[styles.profileSectionCount, { color: activeTheme.textMuted }]}>Last 7 days</Text>
                         </View>
-                        <View style={styles.analyticsCard}>
+                        <View style={[styles.analyticsCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}>
                           <View style={styles.analyticsBarRow}>
                             {weeklySavings.map((val, i) => {
                               const maxVal = Math.max(...weeklySavings);
@@ -2507,9 +3539,9 @@ export default function App() {
                       <View style={styles.profileSection}>
                         <View style={styles.profileSectionHeader}>
                           <ShoppingCart size={14} color="#10B981" />
-                          <Text style={styles.profileSectionTitle}> Store-Wise Savings Breakdown</Text>
+                          <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> Store-Wise Savings Breakdown</Text>
                         </View>
-                        <View style={styles.savingsCard}>
+                        <View style={[styles.savingsCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}>
                           {[
                             { label: 'Blinkit', color: '#F4C430', pct: 0.31 },
                             { label: 'BigBasket Now', color: '#84C225', pct: 0.29 },
@@ -2518,13 +3550,13 @@ export default function App() {
                           ].map((store, i) => {
                             const calculatedSaved = Math.round(totalSaved * store.pct);
                             return (
-                              <View key={i} style={[styles.savingsRow, { paddingVertical: 14 }]}>
+                              <View key={i} style={[styles.savingsRow, { paddingVertical: 14, borderBottomColor: activeTheme.border }]}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: store.color, marginRight: 8 }} />
-                                  <Text style={styles.savingsRowLabel}>{store.label}</Text>
+                                  <Text style={[styles.savingsRowLabel, { color: activeTheme.textSecondary }]}>{store.label}</Text>
                                 </View>
-                                <Text style={[styles.savingsRowValue, { color: '#ffffff', fontWeight: '700' }]}>
-                                  ₹{calculatedSaved} <Text style={{ fontSize: 10, color: '#64748B', fontWeight: '400' }}>({Math.round(store.pct * 100)}%)</Text>
+                                <Text style={[styles.savingsRowValue, { color: activeTheme.text, fontWeight: '700' }]}>
+                                  ₹{calculatedSaved} <Text style={{ fontSize: 10, color: activeTheme.textMuted, fontWeight: '400' }}>({Math.round(store.pct * 100)}%)</Text>
                                 </Text>
                               </View>
                             );
@@ -2539,14 +3571,14 @@ export default function App() {
                     <View style={styles.profileSection}>
                       <View style={styles.profileSectionHeader}>
                         <Heart size={14} color="#F43F5E" />
-                        <Text style={styles.profileSectionTitle}> My Wishlist</Text>
-                        <Text style={styles.profileSectionCount}>{wishlist.size} items</Text>
+                        <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> My Wishlist</Text>
+                        <Text style={[styles.profileSectionCount, { color: activeTheme.textMuted }]}>{wishlist.size} items</Text>
                       </View>
                       {wishlist.size === 0 ? (
-                        <View style={styles.emptyWishlistCard}>
+                        <View style={[styles.emptyWishlistCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}>
                           <Heart size={32} color="rgba(244,63,94,0.15)" style={{ marginBottom: 12 }} />
-                          <Text style={styles.emptyWishlistTitle}>Your Wishlist is Empty</Text>
-                          <Text style={styles.emptyWishlistSub}>Save products you want to track or purchase frequently.</Text>
+                          <Text style={[styles.emptyWishlistTitle, { color: activeTheme.text }]}>Your Wishlist is Empty</Text>
+                          <Text style={[styles.emptyWishlistSub, { color: activeTheme.textMuted }]}>Save products you want to track or purchase frequently.</Text>
                           <TouchableOpacity
                             style={styles.emptyWishlistBtn}
                             onPress={() => setIsProfileVisible(false)}
@@ -2563,23 +3595,24 @@ export default function App() {
                             return (
                               <TouchableOpacity
                                 key={p.id}
-                                style={styles.wishListItemCard}
+                                style={[styles.wishListItemCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}
                                 onPress={() => { setIsProfileVisible(false); setSelectedProduct(p); }}
                                 activeOpacity={0.8}
                               >
                                 <Image source={{ uri: p.image }} style={styles.wishListItemImg} />
                                 <View style={{ flex: 1, marginRight: 8 }}>
-                                  <Text style={styles.wishListItemBrand}>{p.brand}</Text>
-                                  <Text style={styles.wishListItemName} numberOfLines={1}>{p.name}</Text>
-                                  <Text style={styles.wishListItemQty}>{p.quantity}</Text>
+                                  <Text style={[styles.wishListItemBrand, { color: activeTheme.textMuted }]}>{p.brand}</Text>
+                                  <Text style={[styles.wishListItemName, { color: activeTheme.text }]} numberOfLines={1}>{p.name}</Text>
+                                  <Text style={[styles.wishListItemQty, { color: activeTheme.textMuted }]}>{p.quantity}</Text>
                                   <Text style={[styles.wishListItemPrice, { color: best.color }]}>
-                                    Cheapest: ₹{best.price} <Text style={{ fontSize: 9, color: '#64748B' }}>on {best.storeName}</Text>
+                                    Cheapest: ₹{best.price} <Text style={{ fontSize: 9, color: activeTheme.textMuted }}>on {best.storeName}</Text>
                                   </Text>
                                 </View>
                                 <View style={styles.wishListItemActions}>
                                   <TouchableOpacity
                                     style={[
                                       styles.wishListItemCartBtn,
+                                      { borderColor: activeTheme.border },
                                       countInCart > 0 && { backgroundColor: 'rgba(16,185,129,0.06)', borderColor: 'rgba(16,185,129,0.2)' }
                                     ]}
                                     onPress={(e) => {
@@ -2592,7 +3625,7 @@ export default function App() {
                                     {countInCart > 0 ? (
                                       <Text style={[styles.wishListItemCartBtnText, { color: '#10B981' }]}>Added ({countInCart})</Text>
                                     ) : (
-                                      <Text style={styles.wishListItemCartBtnText}>Add to Cart</Text>
+                                      <Text style={[styles.wishListItemCartBtnText, { color: activeTheme.textSecondary }]}>Add to Cart</Text>
                                     )}
                                   </TouchableOpacity>
                                   <TouchableOpacity
@@ -2615,22 +3648,137 @@ export default function App() {
                     </View>
                   )}
 
+                  {/* ══ TAB: ALERTS ══ */}
+                  {profileTab === 'alerts' && (
+                    <View style={styles.profileSection}>
+                      <View style={styles.profileSectionHeader}>
+                        <Bell size={14} color="#38BDF8" />
+                        <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> Price Drop Alerts</Text>
+                        <Text style={[styles.profileSectionCount, { color: activeTheme.textMuted }]}>
+                          {priceAlerts.filter(a => a.isActive).length} active
+                        </Text>
+                      </View>
+
+                      {priceAlerts.length === 0 ? (
+                        <View style={[styles.emptyWishlistCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}>
+                          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(56,189,248,0.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+                            <Bell size={28} color="#38BDF8" />
+                          </View>
+                          <Text style={[styles.emptyWishlistTitle, { color: activeTheme.text }]}>No Price Alerts Set</Text>
+                          <Text style={[styles.emptyWishlistSub, { color: activeTheme.textMuted }]}>
+                            Tap the 🔔 icon on any product to get instantly notified when its price drops below your target.
+                          </Text>
+                          <TouchableOpacity
+                            style={styles.emptyWishlistBtn}
+                            onPress={() => setIsProfileVisible(false)}
+                            activeOpacity={0.7}
+                          >
+                            <Text style={styles.emptyWishlistBtnText}>Browse Products</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <View style={{ gap: 10 }}>
+                          {priceAlerts.map((alert) => {
+                            const product = allProducts.find(p => p.id === alert.productId);
+                            const best = product ? getBestDeal(product) : null;
+                            const isMet = best ? best.price <= alert.targetPrice : false;
+
+                            return (
+                              <View
+                                key={alert.id}
+                                style={[
+                                  styles.alertListItemCard,
+                                  { backgroundColor: activeTheme.pillBg, borderColor: alert.isActive ? (isMet ? 'rgba(16,185,129,0.35)' : activeTheme.border) : 'rgba(255,255,255,0.05)' },
+                                  !alert.isActive && { opacity: 0.7 }
+                                ]}
+                              >
+                                <TouchableOpacity
+                                  style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+                                  onPress={() => {
+                                    if (product) {
+                                      setIsProfileVisible(false);
+                                      setSelectedProduct(product);
+                                    }
+                                  }}
+                                  activeOpacity={0.75}
+                                >
+                                  <Image source={{ uri: alert.productImage }} style={styles.alertListItemImg} />
+                                  <View style={{ flex: 1, marginRight: 8 }}>
+                                    <Text style={[styles.alertListItemName, { color: activeTheme.text }]} numberOfLines={1}>
+                                      {alert.productName}
+                                    </Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                                      <View style={[styles.alertTargetPill, { backgroundColor: isMet ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)', borderColor: isMet ? 'rgba(16,185,129,0.3)' : 'rgba(56,189,248,0.25)' }]}>
+                                        <Text style={[styles.alertTargetPillText, { color: isMet ? '#10B981' : '#38BDF8' }]}>
+                                          Target: ≤ ₹{alert.targetPrice}
+                                        </Text>
+                                      </View>
+                                      {alert.isActive ? (
+                                        <View style={styles.alertStatusDotActive}>
+                                          <Text style={styles.alertStatusTextActive}>Live</Text>
+                                        </View>
+                                      ) : (
+                                        <View style={styles.alertStatusDotFired}>
+                                          <Text style={styles.alertStatusTextFired}>Triggered</Text>
+                                        </View>
+                                      )}
+                                    </View>
+                                    {best && (
+                                      <Text style={[styles.alertCurrentBestText, { color: activeTheme.textMuted }]}>
+                                        Current: <Text style={{ color: best.color, fontWeight: '700' }}>₹{best.price}</Text> on {best.storeName}
+                                      </Text>
+                                    )}
+                                  </View>
+                                </TouchableOpacity>
+
+                                <View style={styles.alertListItemActions}>
+                                  <TouchableOpacity
+                                    style={[styles.alertActionBtn, { borderColor: activeTheme.border }]}
+                                    onPress={() => {
+                                      if (product) {
+                                        setAlertTargetProduct(product);
+                                        setIsPriceAlertModalVisible(true);
+                                      }
+                                    }}
+                                    activeOpacity={0.7}
+                                  >
+                                    <Edit size={13} color="#38BDF8" />
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={styles.alertDeleteBtn}
+                                    onPress={() => {
+                                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                                      deleteAlert(alert.productId);
+                                    }}
+                                    activeOpacity={0.7}
+                                  >
+                                    <Trash2 size={13} color="#EF4444" />
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
+                    </View>
+                  )}
+
                   {/* ══ TAB: ACTIVITY ══ */}
                   {profileTab === 'activity' && (
                     <View style={styles.profileSection}>
                       <View style={styles.profileSectionHeader}>
                         <History size={14} color="#A78BFA" />
                         <Text style={styles.profileSectionTitle}> Order History</Text>
-                        <Text style={styles.profileSectionCount}>{mockOrders.length} orders</Text>
+                        <Text style={styles.profileSectionCount}>{orders.length} orders</Text>
                       </View>
-                      {mockOrders.length === 0 ? (
+                      {orders.length === 0 ? (
                         <View style={styles.emptyOrdersBox}>
                           <ShoppingCart size={28} color="#1E293B" />
                           <Text style={styles.emptyOrdersText}>No orders yet</Text>
                           <Text style={styles.emptyOrdersSub}>Place your first order to see history here</Text>
                         </View>
                       ) : (
-                        mockOrders.map((order) => {
+                        orders.map((order) => {
                           const isExpanded = expandedOrder === order.id;
                           return (
                             <TouchableOpacity
@@ -2642,7 +3790,7 @@ export default function App() {
                               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <View style={styles.orderCardLeft}>
                                   <Text style={styles.orderCardId}>{order.id}</Text>
-                                  <Text style={styles.orderCardMeta}>{order.items} items · {order.store}</Text>
+                                  <Text style={styles.orderCardMeta}>{order.items.length} items · {order.store}</Text>
                                   <Text style={styles.orderCardDate}>{order.date}</Text>
                                 </View>
                                 <View style={styles.orderCardRight}>
@@ -2656,11 +3804,11 @@ export default function App() {
                               {isExpanded && (
                                 <View style={styles.orderExpandedSection}>
                                   <View style={styles.orderExpandedDivider} />
-                                  {['Tomatoes 1kg', 'Amul Butter 500g', 'Basmati Rice 2kg'].slice(0, order.items).map((name, idx) => (
+                                  {order.items.map((item, idx) => (
                                     <View key={idx} style={styles.orderExpandedItem}>
                                       <Text style={styles.orderExpandedDot}>•</Text>
-                                      <Text style={styles.orderExpandedItemName}>{name}</Text>
-                                      <Text style={styles.orderExpandedItemPrice}>₹{35 + idx * 22}</Text>
+                                      <Text style={styles.orderExpandedItemName}>{item.name}</Text>
+                                      <Text style={styles.orderExpandedItemPrice}>₹{item.price.toFixed(0)}</Text>
                                     </View>
                                   ))}
                                   <View style={[styles.orderExpandedItem, { marginTop: 6 }]}>
@@ -2679,23 +3827,259 @@ export default function App() {
                   {/* ══ TAB: SETTINGS ══ */}
                   {profileTab === 'settings' && (
                     <View style={styles.profileSection}>
+
+                      {/* ── Personal Info Card ── */}
                       <View style={styles.profileSectionHeader}>
-                        <Settings size={14} color="#94A3B8" />
-                        <Text style={styles.profileSectionTitle}> Preferences</Text>
+                        <User size={14} color="#38BDF8" />
+                        <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> Personal Info</Text>
                       </View>
-                      <View style={styles.prefCard}>
-                        {[
-                          { icon: <Bell size={14} color="#38BDF8" />, bg: 'rgba(56,189,248,0.1)', label: 'Price Drop Alerts', sub: 'Notify when wishlist items drop', val: prefPriceAlerts, set: setPrefPriceAlerts, track: 'rgba(56,189,248,0.4)', thumb: '#38BDF8' },
-                          { icon: <Flame size={14} color="#F59E0B" />, bg: 'rgba(245,158,11,0.1)', label: 'Flash Deal Alerts', sub: 'Never miss a limited-time deal', val: prefFlashAlerts, set: setPrefFlashAlerts, track: 'rgba(245,158,11,0.4)', thumb: '#F59E0B' },
-                          { icon: <Sparkles size={14} color="#A78BFA" />, bg: 'rgba(167,139,250,0.1)', label: 'Default Split Cart', sub: 'Always optimize across stores', val: prefSplitCart, set: setPrefSplitCart, track: 'rgba(167,139,250,0.4)', thumb: '#A78BFA' },
-                        ].map((pref, i, arr) => (
-                          <View key={i}>
+                      <View style={[styles.prefCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border, marginBottom: 14 }]}>
+
+                          <View style={styles.infoFieldRow}>
+                            <View style={[styles.prefIcon, { backgroundColor: 'rgba(56,189,248,0.1)', marginRight: 12 }]}>
+                              <User size={14} color="#38BDF8" />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.infoFieldLabel, { color: activeTheme.textMuted }]}>Display Name</Text>
+                              {isEditingName ? (
+                                <View style={styles.infoInlineEditRow}>
+                                  <TextInput
+                                    value={editNameValue}
+                                    onChangeText={setEditNameValue}
+                                    style={[styles.infoInlineInput, { backgroundColor: activeTheme.searchBg, color: activeTheme.text, borderColor: 'rgba(56,189,248,0.25)' }]}
+                                    autoFocus
+                                    maxLength={24}
+                                    placeholderTextColor={activeTheme.textMuted}
+                                    selectTextOnFocus
+                                  />
+                                  <TouchableOpacity
+                                    style={styles.infoInlineConfirm}
+                                    onPress={() => {
+                                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                      const v = editNameValue.trim() || profileName;
+                                      setProfileName(v);
+                                      setIsEditingName(false);
+                                      persistProfile({ name: v });
+                                    }}
+                                  >
+                                    <Check size={13} color="#10B981" />
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={styles.infoInlineCancel}
+                                    onPress={() => { setEditNameValue(profileName); setIsEditingName(false); }}
+                                  >
+                                    <X size={13} color="#EF4444" />
+                                  </TouchableOpacity>
+                                </View>
+                              ) : (
+                                <TouchableOpacity
+                                  style={styles.infoValueRow}
+                                  onPress={() => { setEditNameValue(profileName); setIsEditingName(true); }}
+                                  activeOpacity={0.7}
+                                >
+                                  <Text style={[styles.infoFieldValue, { color: activeTheme.text }]}>{profileName}</Text>
+                                  <Edit size={12} color="#38BDF8" />
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          </View>
+
+                        <View style={[styles.prefDivider, { backgroundColor: activeTheme.border }]} />
+
+                        {/* ── Email row ── */}
+                        <View style={styles.infoFieldRow}>
+                          <View style={[styles.prefIcon, { backgroundColor: 'rgba(167,139,250,0.1)', marginRight: 12 }]}>
+                            <Mail size={14} color="#A78BFA" />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.infoFieldLabel, { color: activeTheme.textMuted }]}>Email</Text>
+                            {isEditingEmail ? (
+                              <View style={styles.infoInlineEditRow}>
+                                <TextInput
+                                  value={editEmailValue}
+                                  onChangeText={setEditEmailValue}
+                                  style={[styles.infoInlineInput, { backgroundColor: activeTheme.searchBg, color: activeTheme.text, borderColor: 'rgba(56,189,248,0.25)' }]}
+                                  autoFocus
+                                  keyboardType="email-address"
+                                  autoCapitalize="none"
+                                  maxLength={80}
+                                  placeholderTextColor={activeTheme.textMuted}
+                                  placeholder="your@email.com"
+                                />
+                                <TouchableOpacity
+                                  style={styles.infoInlineConfirm}
+                                  onPress={async () => {
+                                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                    const trimmed = editEmailValue.trim();
+                                    if (!trimmed) { setIsEditingEmail(false); return; }
+                                    setProfileEmail(trimmed);
+                                    setIsEditingEmail(false);
+                                    // Update in Supabase if logged in
+                                    if (isLoggedIn) {
+                                      try {
+                                        await supabase.auth.updateUser({ email: trimmed });
+                                      } catch { /* non-critical */ }
+                                    }
+                                  }}
+                                >
+                                  <Check size={13} color="#10B981" />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  style={styles.infoInlineCancel}
+                                  onPress={() => { setEditEmailValue(profileEmail); setIsEditingEmail(false); }}
+                                >
+                                  <X size={13} color="#EF4444" />
+                                </TouchableOpacity>
+                              </View>
+                            ) : (
+                              <TouchableOpacity
+                                style={styles.infoValueRow}
+                                onPress={() => { setEditEmailValue(profileEmail); setIsEditingEmail(true); }}
+                                activeOpacity={0.7}
+                              >
+                                <Text style={[styles.infoFieldValue, { color: profileEmail ? activeTheme.text : activeTheme.textMuted }, !profileEmail && styles.infoFieldPlaceholder]}>
+                                  {profileEmail || 'Tap to add email'}
+                                </Text>
+                                <Edit size={12} color="#A78BFA" />
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+
+                        <View style={[styles.prefDivider, { backgroundColor: activeTheme.border }]} />
+
+                        {/* ── Phone row ── */}
+                        <View style={styles.infoFieldRow}>
+                          <View style={[styles.prefIcon, { backgroundColor: 'rgba(16,185,129,0.1)', marginRight: 12 }]}>
+                            <Text style={{ fontSize: 14 }}>📞</Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.infoFieldLabel, { color: activeTheme.textMuted }]}>Phone</Text>
+                            {isEditingPhone ? (
+                              <View style={styles.infoInlineEditRow}>
+                                <TextInput
+                                  value={editPhoneValue}
+                                  onChangeText={setEditPhoneValue}
+                                  style={[styles.infoInlineInput, { backgroundColor: activeTheme.searchBg, color: activeTheme.text, borderColor: 'rgba(56,189,248,0.25)' }]}
+                                  autoFocus
+                                  keyboardType="phone-pad"
+                                  maxLength={15}
+                                  placeholderTextColor={activeTheme.textMuted}
+                                  placeholder="+91 98765 43210"
+                                />
+                                <TouchableOpacity
+                                  style={styles.infoInlineConfirm}
+                                  onPress={() => {
+                                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                    const v = editPhoneValue.trim();
+                                    setProfilePhone(v);
+                                    setIsEditingPhone(false);
+                                    persistProfile({ phone: v });
+                                  }}
+                                >
+                                  <Check size={13} color="#10B981" />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  style={styles.infoInlineCancel}
+                                  onPress={() => { setEditPhoneValue(profilePhone); setIsEditingPhone(false); }}
+                                >
+                                  <X size={13} color="#EF4444" />
+                                </TouchableOpacity>
+                              </View>
+                            ) : (
+                              <TouchableOpacity
+                                style={styles.infoValueRow}
+                                onPress={() => { setEditPhoneValue(profilePhone); setIsEditingPhone(true); }}
+                                activeOpacity={0.7}
+                              >
+                                <Text style={[styles.infoFieldValue, { color: profilePhone ? activeTheme.text : activeTheme.textMuted }, !profilePhone && styles.infoFieldPlaceholder]}>
+                                  {profilePhone || 'Tap to add phone'}
+                                </Text>
+                                <Edit size={12} color="#10B981" />
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+
+                        <View style={[styles.prefDivider, { backgroundColor: activeTheme.border }]} />
+
+                        {/* ── Bio row ── */}
+                        <View style={styles.infoFieldRow}>
+                          <View style={[styles.prefIcon, { backgroundColor: 'rgba(245,158,11,0.1)', marginRight: 12 }]}>
+                            <Text style={{ fontSize: 14 }}>✏️</Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.infoFieldLabel, { color: activeTheme.textMuted }]}>Bio / Tagline</Text>
+                            {isEditingBio ? (
+                              <View style={{ gap: 6 }}>
+                                <TextInput
+                                  value={editBioValue}
+                                  onChangeText={setEditBioValue}
+                                  style={[styles.infoInlineInput, { height: 60, textAlignVertical: 'top', paddingTop: 8, backgroundColor: activeTheme.searchBg, color: activeTheme.text, borderColor: 'rgba(56,189,248,0.25)' }]}
+                                  autoFocus
+                                  multiline
+                                  maxLength={80}
+                                  placeholderTextColor={activeTheme.textMuted}
+                                  placeholder="A short tagline about you…"
+                                />
+                                <View style={{ flexDirection: 'row', gap: 6 }}>
+                                  <TouchableOpacity
+                                    style={[styles.infoInlineConfirm, { flex: 1, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 4 }]}
+                                    onPress={() => {
+                                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                      const v = editBioValue.trim();
+                                      setProfileBio(v);
+                                      setIsEditingBio(false);
+                                      persistProfile({ bio: v });
+                                    }}
+                                  >
+                                    <Check size={13} color="#10B981" />
+                                    <Text style={{ color: '#10B981', fontSize: 12, fontWeight: '600' }}>Save</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={[styles.infoInlineCancel, { flex: 1, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 4 }]}
+                                    onPress={() => { setEditBioValue(profileBio); setIsEditingBio(false); }}
+                                  >
+                                    <X size={13} color="#EF4444" />
+                                    <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '600' }}>Cancel</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            ) : (
+                              <TouchableOpacity
+                                style={styles.infoValueRow}
+                                onPress={() => { setEditBioValue(profileBio); setIsEditingBio(true); }}
+                                activeOpacity={0.7}
+                              >
+                                <Text style={[styles.infoFieldValue, { color: profileBio ? activeTheme.text : activeTheme.textMuted }, !profileBio && styles.infoFieldPlaceholder]} numberOfLines={2}>
+                                  {profileBio || 'Tap to add a short bio…'}
+                                </Text>
+                                <Edit size={12} color="#F59E0B" />
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+
+                      </View>
+
+                      {/* ── Preferences Card ── */}
+                      <View style={styles.profileSectionHeader}>
+                        <Settings size={14} color={activeTheme.textSecondary} />
+                        <Text style={[styles.profileSectionTitle, { color: activeTheme.textSecondary }]}> Preferences</Text>
+                      </View>
+                      <View style={[styles.prefCard, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}>
+                        {([
+                          { icon: <Bell size={14} color="#38BDF8" />, bg: 'rgba(56,189,248,0.1)', label: 'Price Drop Alerts', sub: 'Notify when wishlist items drop', val: prefPriceAlerts, key: 'prefPriceAlerts', set: (v: boolean) => { setPrefPriceAlerts(v); persistProfile({ prefPriceAlerts: v }); }, track: 'rgba(56,189,248,0.4)', thumb: '#38BDF8' },
+                          { icon: <Flame size={14} color="#F59E0B" />, bg: 'rgba(245,158,11,0.1)', label: 'Flash Deal Alerts', sub: 'Never miss a limited-time deal', val: prefFlashAlerts, key: 'prefFlashAlerts', set: (v: boolean) => { setPrefFlashAlerts(v); persistProfile({ prefFlashAlerts: v }); }, track: 'rgba(245,158,11,0.4)', thumb: '#F59E0B' },
+                          { icon: <Sparkles size={14} color="#A78BFA" />, bg: 'rgba(167,139,250,0.1)', label: 'Default Split Cart', sub: 'Always optimize across stores', val: prefSplitCart, key: 'prefSplitCart', set: (v: boolean) => { setPrefSplitCart(v); persistProfile({ prefSplitCart: v }); }, track: 'rgba(167,139,250,0.4)', thumb: '#A78BFA' },
+                        ] as { icon: React.ReactNode; bg: string; label: string; sub: string; val: boolean; key: string; set: (v: boolean) => void; track: string; thumb: string }[]).map((pref, i, arr) => (
+                          <View key={pref.key}>
                             <View style={styles.prefRow}>
                               <View style={styles.prefRowLeft}>
                                 <View style={[styles.prefIcon, { backgroundColor: pref.bg }]}>{pref.icon}</View>
                                 <View>
-                                  <Text style={styles.prefLabel}>{pref.label}</Text>
-                                  <Text style={styles.prefSub}>{pref.sub}</Text>
+                                  <Text style={[styles.prefLabel, { color: activeTheme.text }]}>{pref.label}</Text>
+                                  <Text style={[styles.prefSub, { color: activeTheme.textMuted }]}>{pref.sub}</Text>
                                 </View>
                               </View>
                               <Switch
@@ -2703,15 +4087,47 @@ export default function App() {
                                 onValueChange={(v) => {
                                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                                   pref.set(v);
-                                  // Removed Alert.alert — the switch visual state is sufficient feedback
                                 }}
-                                trackColor={{ false: '#1E293B', true: pref.track }}
-                                thumbColor={pref.val ? pref.thumb : '#374151'}
+                                trackColor={{ false: isDarkTheme ? '#1E293B' : '#CBD5E1', true: pref.track }}
+                                thumbColor={pref.val ? pref.thumb : (isDarkTheme ? '#374151' : '#94A3B8')}
                               />
                             </View>
-                            {i < arr.length - 1 && <View style={styles.prefDivider} />}
+                            {i < arr.length - 1 && <View style={[styles.prefDivider, { backgroundColor: activeTheme.border }]} />}
                           </View>
                         ))}
+
+                        {/* ── Theme picker ── */}
+                        <View style={[styles.prefDivider, { backgroundColor: activeTheme.border }]} />
+                        <View style={styles.prefRow}>
+                          <View style={styles.prefRowLeft}>
+                            <View style={[styles.prefIcon, { backgroundColor: 'rgba(99,102,241,0.15)' }]}>
+                              <Text style={{ fontSize: 14 }}>🎨</Text>
+                            </View>
+                            <View>
+                              <Text style={[styles.prefLabel, { color: activeTheme.text }]}>App Theme</Text>
+                              <Text style={[styles.prefSub, { color: activeTheme.textMuted }]}>System · Light · Dark</Text>
+                            </View>
+                          </View>
+                          <View style={[styles.themeSegment, { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border }]}>
+                            {(['system', 'light', 'dark'] as const).map((t) => (
+                              <TouchableOpacity
+                                key={t}
+                                style={[styles.themeSegmentItem, prefTheme === t && styles.themeSegmentItemActive]}
+                                onPress={() => {
+                                  Haptics.selectionAsync();
+                                  setPrefTheme(t);
+                                  persistProfile({ prefTheme: t });
+                                }}
+                                activeOpacity={0.7}
+                              >
+                                <Text style={[styles.themeSegmentText, prefTheme === t && styles.themeSegmentTextActive]}>
+                                  {t === 'system' ? '⚙️' : t === 'light' ? '☀️' : '🌙'}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
+
                         <View style={styles.prefDivider} />
                         <TouchableOpacity
                           style={styles.prefRow}
@@ -2742,23 +4158,24 @@ export default function App() {
                           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
                           Alert.alert(
                             'Sign Out',
-                            `Sign out from ${currentUser?.email ?? 'your account'}?`,
+                            `Sign out from ${currentUser?.email ?? profileEmail ?? 'your account'}?`,
                             [
                               { text: 'Cancel', style: 'cancel' },
                               {
                                 text: 'Sign Out',
                                 style: 'destructive',
                                 onPress: async () => {
-                                  // Sign out from Supabase
                                   await supabase.auth.signOut();
-
-                                  // Reset all user-specific state
                                   setIsProfileVisible(false);
                                   setCart([]);
                                   setWishlist(new Set());
                                   setTotalSaved(0);
                                   setOrderCount(0);
-                                  setProfileName('Guest');
+                                  setProfileName('');
+                                  setProfileEmail('');
+                                  setProfilePhone('');
+                                  setProfileBio('');
+                                  setOrders([]);
                                   setCurrentUser(null);
                                   setIsLoggedIn(false);
                                 },
@@ -2804,7 +4221,7 @@ export default function App() {
                           <TouchableOpacity
                             key={imgUrl}
                             style={[styles.avatarPickerEmoji, { overflow: 'hidden' }, selectedAvatar === imgUrl && styles.avatarPickerEmojiActive]}
-                            onPress={() => { setSelectedAvatar(imgUrl); setShowAvatarPicker(false); }}
+                            onPress={() => { setSelectedAvatar(imgUrl); setShowAvatarPicker(false); persistProfile({ avatar: imgUrl }); }}
                             activeOpacity={0.75}
                           >
                             <Image source={{ uri: imgUrl }} style={{ width: 58, height: 58 }} />
@@ -2859,6 +4276,43 @@ export default function App() {
               pointerEvents="none"
             >
               <Text style={styles.welcomeToastText}>{welcomeToast}</Text>
+            </Animated.View>
+          )}
+
+          {/* ─── PRICE DROP ALERT FIRED BANNER TOAST ─── */}
+          {firedAlertToast && (
+            <Animated.View
+              style={[
+                styles.alertFiredToast,
+                { opacity: firedAlertAnim, transform: [{ translateY: firedAlertSlide }] },
+              ]}
+            >
+              <View style={styles.alertFiredIconCircle}>
+                <Bell size={18} color="#10B981" />
+              </View>
+              <View style={{ flex: 1, marginHorizontal: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={styles.alertFiredTitle}>PRICE DROP DETECTED! ⚡</Text>
+                </View>
+                <Text style={styles.alertFiredProduct} numberOfLines={1}>
+                  {firedAlertToast.productName}
+                </Text>
+                <Text style={styles.alertFiredPrice}>
+                  Now ₹{firedAlertToast.price} on <Text style={{ fontWeight: '800', color: '#10B981' }}>{firedAlertToast.storeName}</Text>
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.alertFiredViewBtn}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  const prod = allProducts.find(p => p.id === firedAlertToast.productId);
+                  setFiredAlertToast(null);
+                  if (prod) setSelectedProduct(prod);
+                }}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.alertFiredViewBtnText}>View →</Text>
+              </TouchableOpacity>
             </Animated.View>
           )}
 
@@ -3063,24 +4517,38 @@ export default function App() {
             onSave={handleSaveAddress}
           />
 
+          {/* ─── SET PRICE ALERT MODAL ─── */}
+          <SetPriceAlertModal
+            visible={isPriceAlertModalVisible}
+            product={alertTargetProduct}
+            existingAlert={alertTargetProduct ? getAlertForProduct(alertTargetProduct.id) : null}
+            onClose={() => {
+              setIsPriceAlertModalVisible(false);
+              setAlertTargetProduct(null);
+            }}
+            onSave={saveAlert}
+            onDelete={deleteAlert}
+            isDarkTheme={isDarkTheme}
+          />
+
           {/* ─── PRODUCT DETAIL MODAL ─── */}
           <Modal visible={selectedProduct !== null} animationType="slide" transparent onRequestClose={() => setSelectedProduct(null)}>
             <View style={styles.overlay}>
               <TouchableOpacity style={{ flex: 1 }} onPress={() => setSelectedProduct(null)} />
               {selectedProduct && (
-                <View style={[styles.sheet, styles.productSheet]}>
-                  <View style={styles.sheetHandle} />
+                <View style={[styles.sheet, styles.productSheet, { backgroundColor: activeTheme.surface, borderColor: activeTheme.border }]}>
+                  <View style={[styles.sheetHandle, { backgroundColor: isDarkTheme ? '#1E293B' : '#E2E8F0' }]} />
 
                   {/* Product hero image */}
                   <Image source={{ uri: selectedProduct.image }} style={styles.detailHeroImage} resizeMode="cover" />
 
                   <ScrollView showsVerticalScrollIndicator={false}>
                     {/* Header */}
-                    <View style={styles.detailHeader}>
+                    <View style={[styles.detailHeader, { borderBottomColor: activeTheme.border }]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.detailBrand}>{selectedProduct.brand}</Text>
-                        <Text style={styles.detailName}>{selectedProduct.name}</Text>
-                        <Text style={styles.detailQty}>{selectedProduct.quantity}</Text>
+                        <Text style={[styles.detailBrand, { color: activeTheme.textMuted }]}>{selectedProduct.brand}</Text>
+                        <Text style={[styles.detailName, { color: activeTheme.text }]}>{selectedProduct.name}</Text>
+                        <Text style={[styles.detailQty, { color: activeTheme.textMuted }]}>{selectedProduct.quantity}</Text>
                       </View>
                       <TouchableOpacity onPress={() => toggleWishlist(selectedProduct.id)} style={styles.detailWish}>
                         <Heart
@@ -3111,8 +4579,9 @@ export default function App() {
                             key={storeId}
                             style={[
                               styles.storeRow,
+                              { backgroundColor: activeTheme.pillBg, borderColor: activeTheme.border },
                               isBest && styles.storeRowBest,
-                              isSelected && { borderColor: store.color + '40', backgroundColor: store.color + '05' }
+                              isSelected && { borderColor: store.color + '60', backgroundColor: store.color + '12' }
                             ]}
                             onPress={() => togglePreferredStore(selectedProduct.id, storeId)}
                             activeOpacity={0.8}
@@ -3212,17 +4681,63 @@ export default function App() {
                       })()}
                     </View>
 
+                    {/* Price Drop Alert Section */}
+                    <Text style={[styles.sectionLabel, { marginTop: 16 }]}>PRICE DROP ALERT</Text>
+                    {(() => {
+                      const alert = getAlertForProduct(selectedProduct.id);
+                      return (
+                        <TouchableOpacity
+                          style={[
+                            styles.alertCard,
+                            { backgroundColor: activeTheme.pillBg, borderColor: alert ? 'rgba(16,185,129,0.35)' : activeTheme.border }
+                          ]}
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            setAlertTargetProduct(selectedProduct);
+                            setIsPriceAlertModalVisible(true);
+                          }}
+                          activeOpacity={0.8}
+                        >
+                          <View style={[styles.alertCardIconWrap, { backgroundColor: alert ? 'rgba(16,185,129,0.15)' : 'rgba(56,189,248,0.12)' }]}>
+                            <Bell size={18} color={alert ? '#10B981' : '#38BDF8'} />
+                          </View>
+                          <View style={{ flex: 1, marginLeft: 12 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={[styles.alertCardTitle, { color: activeTheme.text }]}>
+                                {alert ? 'Price Alert Active' : 'Set Price Drop Alert'}
+                              </Text>
+                              {alert && (
+                                <View style={styles.alertCardActiveBadge}>
+                                  <Text style={styles.alertCardActiveBadgeText}>LIVE</Text>
+                                </View>
+                              )}
+                            </View>
+                            <Text style={[styles.alertCardSub, { color: activeTheme.textMuted }]}>
+                              {alert
+                                ? `Alerting you when price hits ₹${alert.targetPrice} or lower`
+                                : 'Get notified when this item drops below your target'}
+                            </Text>
+                          </View>
+                          <View style={[styles.alertCardActionBtn, alert && { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.3)' }]}>
+                            <Text style={[styles.alertCardActionText, alert && { color: '#10B981' }]}>
+                              {alert ? `≤ ₹${alert.targetPrice} ✏️` : 'Set Alert +'}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })()}
+
                     <View style={{ height: 100 }} />
                   </ScrollView>
 
                   {/* Detail Footer */}
-                  <View style={styles.detailFooter}>
+                  <View style={[styles.detailFooter, { backgroundColor: activeTheme.surface, borderTopColor: activeTheme.border }]}>
                     {getCartCount(selectedProduct.id) > 0 ? (
-                      <View style={styles.detailStepper}>
+                      <View style={[styles.detailStepper, { backgroundColor: activeTheme.pillBg }]}>
                         <TouchableOpacity style={styles.detailStepBtn} onPress={() => removeFromCart(selectedProduct.id)}>
                           <Minus size={16} color="#fff" />
                         </TouchableOpacity>
-                        <Text style={styles.detailStepCount}>{getCartCount(selectedProduct.id)} in cart</Text>
+                        <Text style={[styles.detailStepCount, { color: activeTheme.text }]}>{getCartCount(selectedProduct.id)} in cart</Text>
                         <TouchableOpacity style={styles.detailStepBtn} onPress={() => addToCart(selectedProduct)}>
                           <Plus size={16} color="#fff" />
                         </TouchableOpacity>
@@ -3241,15 +4756,15 @@ export default function App() {
 
           {/* ─── SMART OPTIMIZER MODAL ─── */}
           <Modal visible={isCartModalVisible} animationType="slide" transparent={false} onRequestClose={() => setIsCartModalVisible(false)}>
-            <SafeAreaView style={styles.cartScreen}>
+            <SafeAreaView style={[styles.cartScreen, { backgroundColor: activeTheme.bg }]}>
               {/* Header */}
-              <View style={styles.cartHeader}>
+              <View style={[styles.cartHeader, { backgroundColor: activeTheme.header, borderBottomColor: activeTheme.border }]}>
                 <TouchableOpacity onPress={() => setIsCartModalVisible(false)}>
-                  <X size={22} color="#94A3B8" />
+                  <X size={22} color={activeTheme.textSecondary} />
                 </TouchableOpacity>
                 <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={styles.cartTitle}>Smart Optimizer</Text>
-                  <Text style={styles.cartSub}>{cart.length} items · comparing 4 stores</Text>
+                  <Text style={[styles.cartTitle, { color: activeTheme.text }]}>Smart Optimizer</Text>
+                  <Text style={[styles.cartSub, { color: activeTheme.textMuted }]}>{cart.length} items · comparing 4 stores</Text>
                 </View>
                 {orderSavings > 0 && (
                   <View style={styles.savingsPill}>
@@ -3609,40 +5124,224 @@ const styles = StyleSheet.create({
   // Product card
   productCardWrapper: { width: CARD_WIDTH, margin: 6 },
   productCard: {
-    backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 16,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)', overflow: 'hidden',
+    backgroundColor: '#0F172A',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
   },
-  productCardInCart: { borderColor: 'rgba(56,189,248,0.3)' },
-  wishBtn: { position: 'absolute', top: 6, left: 6, zIndex: 10, padding: 4 },
+  productCardInCart: {
+    borderColor: '#38BDF8',
+    backgroundColor: 'rgba(56,189,248,0.03)',
+    borderWidth: 1.5,
+  },
+  productCardHotDeal: {
+    borderColor: 'rgba(239,68,68,0.3)',
+  },
+  wishBtn: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    zIndex: 10,
+    padding: 6,
+    borderRadius: 14,
+    backgroundColor: 'rgba(15,23,42,0.65)',
+  },
   savingsRibbon: {
-    position: 'absolute', top: 8, right: -1, zIndex: 10,
-    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
-  savingsRibbonText: { fontSize: 8, fontWeight: '800', color: '#0B0F19' },
-  productImage: { width: '100%', height: 108, backgroundColor: '#1E293B' },
-  productInfo: { padding: 8 },
-  productBrand: { fontSize: 9, color: '#38BDF8', fontWeight: '700', textTransform: 'uppercase' },
-  productName: { fontSize: 12, fontWeight: '600', color: '#ffffff', marginTop: 1, minHeight: 30 },
-  productQty: { fontSize: 10, color: '#6B7280', marginTop: 1 },
+  savingsRibbonText: { fontSize: 9, fontWeight: '800', color: '#ffffff' },
+  storeBadgeMini: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(15,23,42,0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  storeMiniDot: { width: 5, height: 5, borderRadius: 3, marginRight: 4 },
+  storeBadgeMiniText: { fontSize: 9, fontWeight: '700' },
+  productImage: { width: '100%', height: 115, backgroundColor: '#1E293B' },
+  productInfo: { padding: 10 },
+  productBrand: { fontSize: 9, color: '#38BDF8', fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
+  productName: { fontSize: 13, fontWeight: '700', color: '#ffffff', marginTop: 2, minHeight: 34, lineHeight: 17 },
+  productQty: { fontSize: 10, color: '#64748B', marginTop: 1 },
   priceSparkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 6 },
-  bestPriceLabel: { fontSize: 9, color: '#6B7280' },
-  bestPrice: { fontSize: 15, fontWeight: '800' },
-  storeDots: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
-  storePriceDot: { width: 5, height: 5, borderRadius: 3, marginRight: 3 },
-  storeRangeText: { fontSize: 9, color: '#4B5563', marginLeft: 2 },
+  bestPriceLabel: { fontSize: 8.5, color: '#94A3B8' },
+  bestPrice: { fontSize: 16, fontWeight: '900' },
+  maxPriceCrossed: { fontSize: 11, color: '#64748B', textDecorationLine: 'line-through', fontWeight: '500' },
+
+  // Store battle micro pills
+  storeBattleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  battlePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  battlePillWinner: {
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    borderColor: 'rgba(16,185,129,0.3)',
+  },
+  battlePillText: { fontSize: 9, color: '#94A3B8', marginLeft: 3, fontWeight: '600' },
 
   // Add / Stepper
   stepper: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: '#1D4ED8', borderRadius: 8, marginTop: 8, paddingHorizontal: 2, height: 28,
+    backgroundColor: '#0284C7', borderRadius: 10, marginTop: 8, paddingHorizontal: 4, height: 32,
   },
-  stepBtn: { paddingHorizontal: 8, paddingVertical: 4 },
-  stepCount: { color: '#fff', fontWeight: 'bold', fontSize: 12 },
+  stepBtn: { paddingHorizontal: 10, paddingVertical: 6 },
+  stepCount: { color: '#fff', fontWeight: '800', fontSize: 13 },
   addBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#ffffff', borderRadius: 8, marginTop: 8, height: 28,
+    backgroundColor: '#38BDF8', borderRadius: 10, marginTop: 8, height: 32,
   },
   addBtnText: { color: '#0B0F19', fontWeight: '800', fontSize: 12 },
+
+  // ─── Sleek Store Filter Strip ───
+  storeFilterSection: {
+    marginBottom: 8,
+  },
+  storeFilterScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  storeFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  storeFilterPillActiveAll: {
+    backgroundColor: 'rgba(56,189,248,0.12)',
+    borderColor: '#38BDF8',
+  },
+  storeFilterPillText: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontWeight: '600',
+    marginLeft: 3,
+  },
+  storeFilterPillTextActiveAll: {
+    color: '#38BDF8',
+    fontWeight: '800',
+  },
+  storeFilterCheck: {
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 5,
+  },
+
+  // ─── Floating Mystery Bargain Radar (Bottom Right) ───
+  floatingBargainContainer: {
+    position: 'absolute',
+    bottom: 24,
+    right: 16,
+    zIndex: 90,
+  },
+  floatingBargainPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#7C3AED',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 24,
+    shadowColor: '#7C3AED',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    elevation: 8,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  floatingBargainIcon: { fontSize: 18, marginRight: 8 },
+  floatingBargainPillTitle: { fontSize: 11, fontWeight: '800', color: '#ffffff' },
+  floatingBargainPillSub: { fontSize: 9, color: '#DDD6FE', fontWeight: '600' },
+  floatingBargainPillBadge: {
+    backgroundColor: '#F59E0B',
+    borderRadius: 10,
+    width: 18,
+    height: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 6,
+  },
+
+  // Floating Bargain Expanded Card
+  floatingBargainExpanded: {
+    width: SCREEN_WIDTH * 0.78,
+    backgroundColor: '#1E1B4B',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: '#8B5CF6',
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 12,
+  },
+  floatingBargainHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  floatingBargainTitle: { fontSize: 12, fontWeight: '800', color: '#A78BFA' },
+  floatingBargainDesc: { fontSize: 11, color: '#E2E8F0', lineHeight: 15, marginBottom: 10 },
+  floatingBargainFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
+  floatingBargainCodeBadge: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  floatingBargainCodeText: { fontSize: 10, fontWeight: '800', color: '#FCD34D', letterSpacing: 0.5 },
+  floatingBargainAction: {
+    backgroundColor: '#8B5CF6',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  floatingBargainActionText: { fontSize: 10, fontWeight: '800', color: '#ffffff' },
 
   // FAB
   fabWrapper: { position: 'absolute', bottom: 24, left: 16, right: 16 },
@@ -4264,6 +5963,120 @@ const styles = StyleSheet.create({
   prefLabel: { fontSize: 13, fontWeight: '600', color: '#ffffff' },
   prefSub: { fontSize: 11, color: '#4B5563', marginTop: 1 },
   prefDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.04)', marginHorizontal: 14 },
+
+  // ─── Personal Info field rows ────────────────────────────────────
+  infoFieldRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  infoFieldLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#4B5563',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  infoFieldValue: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#E2E8F0',
+  },
+  infoFieldPlaceholder: { color: '#374151', fontStyle: 'italic' },
+  infoValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  infoInlineEditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  infoInlineInput: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    color: '#ffffff',
+    fontSize: 13,
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.25)',
+  },
+  infoInlineConfirm: {
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    borderRadius: 8,
+    padding: 7,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.25)',
+  },
+  infoInlineCancel: {
+    backgroundColor: 'rgba(239,68,68,0.08)',
+    borderRadius: 8,
+    padding: 7,
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.2)',
+  },
+
+  // ─── Theme segmented control ─────────────────────────────────────
+  themeSegment: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+    overflow: 'hidden',
+  },
+  themeSegmentItem: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  themeSegmentItemActive: {
+    backgroundColor: 'rgba(99,102,241,0.2)',
+    borderRadius: 9,
+  },
+  themeSegmentText: { fontSize: 15 },
+  themeSegmentTextActive: {},
+
+  // ─── Bio text in hero ────────────────────────────────────────────
+  profileBioText: {
+    fontSize: 12,
+    color: '#94A3B8',
+    fontStyle: 'italic',
+    marginTop: 4,
+    textAlign: 'center',
+    paddingHorizontal: 24,
+  },
+
+  // ─── Contact chips in overview ───────────────────────────────────
+  contactChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  contactChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    backgroundColor: 'rgba(56,189,248,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.2)',
+    maxWidth: 200,
+  },
+  contactChipText: {
+    fontSize: 11,
+    color: '#38BDF8',
+    fontWeight: '600',
+  },
 
   // Sign out
   signOutBtn: {
@@ -4913,5 +6726,189 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+
+  // ─── Price Drop Alert Card & Tabs ─────────────────────────────
+  alertCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  alertCardIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  alertCardTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  alertCardActiveBadge: {
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+  },
+  alertCardActiveBadgeText: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#10B981',
+    letterSpacing: 0.5,
+  },
+  alertCardSub: {
+    fontSize: 10,
+    marginTop: 2,
+    lineHeight: 14,
+  },
+  alertCardActionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(56,189,248,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.25)',
+  },
+  alertCardActionText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#38BDF8',
+  },
+
+  // Alerts tab items
+  alertListItemCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  alertListItemImg: {
+    width: 54,
+    height: 54,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    marginRight: 12,
+  },
+  alertListItemName: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  alertTargetPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  alertTargetPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  alertStatusDotActive: {
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  alertStatusTextActive: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#10B981',
+  },
+  alertStatusDotFired: {
+    backgroundColor: 'rgba(245,158,11,0.15)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  alertStatusTextFired: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#F59E0B',
+  },
+  alertCurrentBestText: {
+    fontSize: 10,
+    marginTop: 3,
+  },
+  alertListItemActions: {
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  alertActionBtn: {
+    padding: 7,
+    borderRadius: 8,
+    backgroundColor: 'rgba(56,189,248,0.08)',
+    borderWidth: 1,
+  },
+  alertDeleteBtn: {
+    padding: 7,
+    borderRadius: 8,
+    backgroundColor: 'rgba(239,68,68,0.08)',
+  },
+
+  // Alert Fired Top Banner Toast
+  alertFiredToast: {
+    position: 'absolute',
+    top: Platform.OS === 'ios' ? 52 : 36,
+    left: 16,
+    right: 16,
+    backgroundColor: '#0F172A',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    zIndex: 9999,
+    shadowColor: '#10B981',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 12,
+  },
+  alertFiredIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+  },
+  alertFiredTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#10B981',
+    letterSpacing: 0.5,
+  },
+  alertFiredProduct: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ffffff',
+    marginTop: 1,
+  },
+  alertFiredPrice: {
+    fontSize: 11,
+    color: '#94A3B8',
+    marginTop: 1,
+  },
+  alertFiredViewBtn: {
+    backgroundColor: '#10B981',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  alertFiredViewBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#090D16',
   },
 });

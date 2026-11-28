@@ -3,7 +3,7 @@
  *
  * GET /api/products
  *   Query params: pincode (required), search (optional), category (optional)
- *   Returns: array of GroceryItem with live prices from priceEngine + stock from stockEngine
+ *   Returns: GroceryItem[]; each store price has source "live" (scraped) or "estimate" (priceEngine)
  *
  * GET /api/products/:id/history
  *   Query params: pincode (required), store (required)
@@ -11,54 +11,62 @@
  */
 
 const router = require('express').Router();
-const { PRODUCTS, STORE_IDS } = require('../data/products');
-const { computePrice }         = require('../services/priceEngine');
-const { isInStock }            = require('../services/stockEngine');
-const { getDailyHistory }      = require('../services/historyStore');
-const { getScrapedData }       = require('../services/scraper');
+const { PRODUCTS, STORE_IDS }    = require('../data/products');
+const { computePrice }           = require('../services/priceEngine');
+const { getDailyHistory }        = require('../services/historyStore');
+const { getLivePrice, notePincode } = require('../services/scraper');
+
+const SEARCH_URLS = {
+  blinkit:   (q) => `https://blinkit.com/s/?q=${encodeURIComponent(q)}`,
+  zepto:     (q) => `https://www.zeptonow.com/search?query=${encodeURIComponent(q)}`,
+  swiggy:    (q) => `https://www.swiggy.com/instamart/search?custom_back=true&query=${encodeURIComponent(q)}`,
+  bigbasket: (q) => `https://www.bigbasket.com/ps/?q=${encodeURIComponent(q)}`,
+};
 
 // GET /api/products
+// Each store price carries `source`: 'live' (scraped from the store) or 'estimate'
+// (modelled by priceEngine because we have no live data for that store/pincode).
 router.get('/', (req, res) => {
   const { pincode = '560001', search = '', category = 'All' } = req.query;
+  notePincode(pincode);
 
   let filtered = PRODUCTS;
-
   if (search) {
     const q = search.toLowerCase();
     filtered = filtered.filter(
       (p) => p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q)
     );
   }
-
   if (category && category !== 'All') {
     filtered = filtered.filter((p) => p.category === category);
   }
 
   const now = new Date();
-
-  const result = filtered.map((product) => {
+  const result = filtered.map(({ match, ...product }) => {
     const stores = {};
     for (const store of STORE_IDS) {
-      let { price, originalPrice, deliveryTime } = computePrice(product.id, store, pincode, now);
-      let inStock = isInStock(product.id, store);
-      
-      // Override with real scraped data if available (currently Blinkit only)
-      if (store === 'blinkit') {
-        const liveData = getScrapedData(product.id);
-        if (liveData) {
-          price = liveData.price;
-          originalPrice = liveData.originalPrice;
-          deliveryTime = liveData.deliveryTime;
-          inStock = true; // if scraped successfully, it's in stock
-        }
+      const live = getLivePrice(store, pincode, product.id);
+      if (live) {
+        stores[store] = {
+          price: live.price,
+          originalPrice: live.originalPrice,
+          inStock: live.inStock,
+          deliveryTime: live.deliveryTime,
+          source: 'live',
+          updatedAt: live.updatedAt,
+          url: live.url,
+        };
+      } else {
+        const est = computePrice(product.id, store, pincode, now);
+        stores[store] = {
+          price: est.price,
+          originalPrice: est.originalPrice,
+          inStock: true, // unknown — we don't pretend to know stock for estimates
+          deliveryTime: est.deliveryTime,
+          source: 'estimate',
+          url: SEARCH_URLS[store](match?.query || product.name),
+        };
       }
-
-      stores[store] = {
-        price,
-        originalPrice,
-        inStock,
-        deliveryTime,
-      };
     }
     return { ...product, stores };
   });

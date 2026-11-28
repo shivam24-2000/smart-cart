@@ -75,6 +75,7 @@ const BASE_PRICES = [
 const PRODUCTS = [
   {
     id: '1',
+    match: { query: 'banana robusta', keywords: ['banana'], exclude: [] },
     name: 'Fresh Banana (Robusta)',
     brand: 'Fresho',
     category: 'Fruits & Vegetables',
@@ -83,6 +84,7 @@ const PRODUCTS = [
   },
   {
     id: '2',
+    match: { query: 'shimla apple', keywords: ['apple'], exclude: ['juice', 'green'] },
     name: 'Shimla Apple (Red)',
     brand: 'Fresho',
     category: 'Fruits & Vegetables',
@@ -91,6 +93,7 @@ const PRODUCTS = [
   },
   {
     id: '3',
+    match: { query: 'potato', keywords: ['potato'], exclude: ['sweet', 'baby', 'chips'] },
     name: 'Fresh Potato (Aloo)',
     brand: 'Local Organic',
     category: 'Fruits & Vegetables',
@@ -99,6 +102,7 @@ const PRODUCTS = [
   },
   {
     id: '4',
+    match: { query: 'tomato', keywords: ['tomato'], exclude: ['cherry', 'ketchup', 'sauce', 'puree'] },
     name: 'Organic Tomato (Tamatar)',
     brand: 'Fresho Organic',
     category: 'Fruits & Vegetables',
@@ -107,14 +111,16 @@ const PRODUCTS = [
   },
   {
     id: '5',
+    match: { query: 'onion', keywords: ['onion'], exclude: ['spring', 'sambar', 'red onion paste'] },
     name: 'Fresh Onion (Pyaz)',
     brand: 'Local',
     category: 'Fruits & Vegetables',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1618519764620-7403abdbfee9?w=500&auto=format&fit=crop&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9f/Red_Onion_on_White.JPG/500px-Red_Onion_on_White.JPG',
   },
   {
     id: '6',
+    match: { query: 'amul salted butter', keywords: ['amul', 'butter'], exclude: ['garlic', 'cookie', 'unsalted', 'milk', 'lite'] },
     name: 'Amul Butter (Salted)',
     brand: 'Amul',
     category: 'Dairy & Bread',
@@ -123,14 +129,16 @@ const PRODUCTS = [
   },
   {
     id: '7',
+    match: { query: 'nandini goodlife toned milk', keywords: ['nandini', 'milk'], exclude: ['curd', 'ghee'] },
     name: 'Nandini GoodLife Toned Milk',
     brand: 'Nandini',
     category: 'Dairy & Bread',
     quantity: '1 L',
-    image: 'https://images.openfoodfacts.org/images/products/890/603/667/0212/front_en.3.400.jpg',
+    image: 'https://images.openfoodfacts.org/images/products/890/603/667/3596/front_en.24.400.jpg',
   },
   {
     id: '8',
+    match: { query: 'mother dairy paneer', keywords: ['mother dairy', 'paneer'], exclude: ['malai', 'tikka'] },
     name: 'Fresh Paneer (Cottage Cheese)',
     brand: 'Mother Dairy',
     category: 'Dairy & Bread',
@@ -139,6 +147,7 @@ const PRODUCTS = [
   },
   {
     id: '9',
+    match: { query: 'harvest gold white bread', keywords: ['harvest gold', 'bread'], exclude: ['brown', 'atta', 'multigrain', 'pav', 'bun'] },
     name: 'Harvest Gold White Bread',
     brand: 'Harvest Gold',
     category: 'Dairy & Bread',
@@ -147,6 +156,7 @@ const PRODUCTS = [
   },
   {
     id: '10',
+    match: { query: 'epigamia greek yogurt blueberry', keywords: ['epigamia', 'blueberry'], exclude: ['smoothie', 'drink'] },
     name: 'Epigamia Greek Yogurt (Blueberry)',
     brand: 'Epigamia',
     category: 'Dairy & Bread',
@@ -155,6 +165,7 @@ const PRODUCTS = [
   },
   {
     id: '11',
+    match: { query: 'lays classic salted', keywords: ['lay', 'salted'], exclude: ['wafer style', 'masala'] },
     name: "Lay's Potato Chips (Classic Salted)",
     brand: 'Lays',
     category: 'Snacks & Munchies',
@@ -163,14 +174,16 @@ const PRODUCTS = [
   },
   {
     id: '12',
+    match: { query: 'kurkure masala munch', keywords: ['kurkure', 'masala munch'], exclude: [] },
     name: 'Kurkure Masala Munch',
     brand: 'Kurkure',
     category: 'Snacks & Munchies',
     quantity: '82 g',
-    image: 'https://images.openfoodfacts.org/images/products/890/149/136/1026/front_en.51.400.jpg',
+    image: 'https://images.openfoodfacts.org/images/products/890/149/100/1168/front_fr.3.400.jpg',
   },
   {
     id: '13',
+    match: { query: 'oreo chocolate cream', keywords: ['oreo', 'chocolate'], exclude: ['vanilla', 'strawberry', 'choco chip', 'thins'] },
     name: 'Oreo Sandwich Cookies (Chocolate)',
     brand: 'Cadbury',
     category: 'Snacks & Munchies',
@@ -179,22 +192,25 @@ const PRODUCTS = [
   },
   {
     id: '14',
+    match: { query: 'haldiram bhujia', keywords: ['haldiram', 'bhujia'], exclude: ['aloo'] },
     name: "Haldiram's Bhujia Sev",
     brand: 'Haldirams',
     category: 'Snacks & Munchies',
     quantity: '150 g',
-    image: 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/400/440/0038/front_en.12.400.jpg',
   },
   {
     id: '15',
+    match: { query: 'cadbury dairy milk silk', keywords: ['dairy milk silk'], exclude: ['fruit', 'roast', 'bubbly', 'hazelnut', 'mousse', 'oreo', 'heart', 'valentine'] },
     name: 'Cadbury Dairy Milk Silk',
     brand: 'Cadbury',
     category: 'Snacks & Munchies',
     quantity: '60 g',
-    image: 'https://images.openfoodfacts.org/images/products/762/220/227/1861/front_en.9.400.jpg',
+    image: 'https://images.openfoodfacts.org/images/products/762/220/175/9742/front_en.3.400.jpg',
   },
   {
     id: '16',
+    match: { query: 'aashirvaad shudh chakki atta', keywords: ['aashirvaad', 'atta'], exclude: ['multigrain', 'select', 'sugar', 'millet'] },
     name: 'Aashirvaad Shudh Chakki Atta',
     brand: 'Aashirvaad',
     category: 'Staples & Dals',
@@ -203,6 +219,7 @@ const PRODUCTS = [
   },
   {
     id: '17',
+    match: { query: 'tata salt', keywords: ['tata salt'], exclude: ['lite', 'rock', 'black', 'pink', 'sendha'] },
     name: 'Tata Salt (Iodized)',
     brand: 'Tata',
     category: 'Staples & Dals',
@@ -211,6 +228,7 @@ const PRODUCTS = [
   },
   {
     id: '18',
+    match: { query: 'fortune soya health oil', keywords: ['fortune', 'soya'], exclude: ['chunks'] },
     name: 'Fortune Soya Health Oil',
     brand: 'Fortune',
     category: 'Staples & Dals',
@@ -219,6 +237,7 @@ const PRODUCTS = [
   },
   {
     id: '19',
+    match: { query: 'tata sampann toor dal', keywords: ['tata sampann', 'toor'], exclude: [] },
     name: 'Tata Sampann Toor Dal',
     brand: 'Tata Sampann',
     category: 'Staples & Dals',
@@ -227,6 +246,7 @@ const PRODUCTS = [
   },
   {
     id: '20',
+    match: { query: 'coca cola 750 ml', keywords: ['coca cola'], exclude: ['zero', 'diet', 'can'] },
     name: 'Coca-Cola Soft Drink',
     brand: 'Coca Cola',
     category: 'Beverages',
@@ -235,6 +255,7 @@ const PRODUCTS = [
   },
   {
     id: '21',
+    match: { query: 'nescafe classic coffee', keywords: ['nescafe', 'classic'], exclude: ['gold', 'sunrise', 'pouch'] },
     name: 'Nescafe Classic Instant Coffee',
     brand: 'Nescafe',
     category: 'Beverages',
@@ -243,6 +264,7 @@ const PRODUCTS = [
   },
   {
     id: '22',
+    match: { query: 'bisleri water 1 litre', keywords: ['bisleri'], exclude: ['soda', 'vedica', 'limonata'] },
     name: 'Bisleri Packed Mineral Water',
     brand: 'Bisleri',
     category: 'Beverages',
@@ -251,6 +273,7 @@ const PRODUCTS = [
   },
   {
     id: '23',
+    match: { query: 'red bull energy drink', keywords: ['red bull'], exclude: ['sugar free', 'sugarfree', 'zero', 'tropical'] },
     name: 'Red Bull Energy Drink',
     brand: 'Red Bull',
     category: 'Beverages',
@@ -259,4 +282,12 @@ const PRODUCTS = [
   },
 ];
 
-module.exports = { PRODUCTS, STORES, STORE_IDS, BASE_PRICES };
+// Approximate coordinates for the pincodes the scraper can set a delivery location for.
+const PINCODE_COORDS = {
+  '560001': { lat: 12.9716, lon: 77.5946 },
+  '110001': { lat: 28.6315, lon: 77.2167 },
+  '400001': { lat: 18.9388, lon: 72.8354 },
+  '600001': { lat: 13.0878, lon: 80.2785 },
+};
+
+module.exports = { PRODUCTS, STORES, STORE_IDS, BASE_PRICES, PINCODE_COORDS };

@@ -1,36 +1,8 @@
-export interface StorePrice {
-  price: number;
-  originalPrice: number; // for showing discount
-  inStock: boolean;
-  deliveryTime: string; // e.g. "10-15 mins"
-}
+import type { GroceryItem, StoreConfig, StoreId, StorePrice } from './types';
 
-export interface GroceryItem {
-  id: string;
-  name: string;
-  brand: string;
-  category: string;
-  quantity: string; // e.g. "1 kg", "500 ml"
-  image: string; // Unsplash image url
-  stores: {
-    swiggy: StorePrice;
-    blinkit: StorePrice;
-    zepto: StorePrice;
-    bigbasket: StorePrice;
-  };
-}
+export type { GroceryItem, StoreConfig, StoreId, StorePrice };
 
-export interface StoreConfig {
-  id: 'swiggy' | 'blinkit' | 'zepto' | 'bigbasket';
-  name: string;
-  fullName: string;
-  color: string; // hex color for UI branding
-  baseDeliveryFee: number;
-  platformFee: number;
-  freeDeliveryThreshold: number;
-}
-
-export const STORES: Record<string, StoreConfig> = {
+export const STORES: Record<StoreId, StoreConfig> = {
   swiggy: {
     id: 'swiggy',
     name: 'Instamart',
@@ -68,6 +40,8 @@ export const STORES: Record<string, StoreConfig> = {
     freeDeliveryThreshold: 299,
   },
 };
+
+export const STORE_IDS: StoreId[] = ['blinkit', 'zepto', 'swiggy', 'bigbasket'];
 
 export const CATEGORIES = [
   'All',
@@ -124,7 +98,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Local',
     category: 'Fruits & Vegetables',
     quantity: '1 kg',
-    image: 'https://images.unsplash.com/photo-1618519764620-7403abdbfee9?w=500&auto=format&fit=crop&q=80',
+    image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9f/Red_Onion_on_White.JPG/500px-Red_Onion_on_White.JPG',
   },
   {
     id: '6',
@@ -140,7 +114,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Nandini',
     category: 'Dairy & Bread',
     quantity: '1 L',
-    image: 'https://images.openfoodfacts.org/images/products/890/603/667/0212/front_en.3.400.jpg',
+    image: 'https://images.openfoodfacts.org/images/products/890/603/667/3596/front_en.24.400.jpg',
   },
   {
     id: '8',
@@ -180,7 +154,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Kurkure',
     category: 'Snacks & Munchies',
     quantity: '82 g',
-    image: 'https://images.openfoodfacts.org/images/products/890/149/136/1026/front_en.51.400.jpg',
+    image: 'https://images.openfoodfacts.org/images/products/890/149/100/1168/front_fr.3.400.jpg',
   },
   {
     id: '13',
@@ -196,7 +170,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Haldirams',
     category: 'Snacks & Munchies',
     quantity: '150 g',
-    image: 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=500&auto=format&fit=crop&q=80',
+    image: 'https://images.openfoodfacts.org/images/products/890/400/440/0038/front_en.12.400.jpg',
   },
   {
     id: '15',
@@ -204,7 +178,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
     brand: 'Cadbury',
     category: 'Snacks & Munchies',
     quantity: '60 g',
-    image: 'https://images.openfoodfacts.org/images/products/762/220/227/1861/front_en.9.400.jpg',
+    image: 'https://images.openfoodfacts.org/images/products/762/220/175/9742/front_en.3.400.jpg',
   },
   {
     id: '16',
@@ -275,7 +249,7 @@ const RAW_GROCERY_ITEMS: Omit<GroceryItem, 'stores'>[] = [
 // Helper to seed prices deterministically based on product ID and pincode
 function generateStorePrice(
   itemId: string,
-  store: keyof typeof STORES,
+  store: StoreId,
   pincode: string
 ): StorePrice {
   // Use product id, store name hash, and pincode to create a pseudo-random seed
@@ -299,28 +273,23 @@ function generateStorePrice(
   // Store modifiers
   let storeMultiplier = 1.0;
   let deliveryTimeRange = '';
-  let stockProbability = 0.95;
 
   switch (store) {
     case 'swiggy':
       storeMultiplier = 1.02; // Instamart is slightly premium
       deliveryTimeRange = `${10 + (Math.abs(hash) % 8)} mins`;
-      stockProbability = 0.96;
       break;
     case 'blinkit':
       storeMultiplier = 1.01;
       deliveryTimeRange = `${8 + (Math.abs(hash) % 10)} mins`;
-      stockProbability = 0.94;
       break;
     case 'zepto':
       storeMultiplier = 0.98; // Zepto is competitive
       deliveryTimeRange = `${7 + (Math.abs(hash) % 8)} mins`;
-      stockProbability = 0.92;
       break;
     case 'bigbasket':
       storeMultiplier = 0.95; // BB is cheapest but slightly slower
       deliveryTimeRange = `${20 + (Math.abs(hash) % 25)} mins`;
-      stockProbability = 0.98;
       break;
   }
 
@@ -333,13 +302,13 @@ function generateStorePrice(
   const discountMultiplier = 1.05 + ((Math.abs(hash) % 4) * 0.05); // 5% to 20% discount
   const originalPrice = Math.round(finalPrice * discountMultiplier);
 
-  const inStock = (Math.abs(hash) % 100) < (stockProbability * 100);
 
   return {
     price: finalPrice,
     originalPrice,
-    inStock,
+    inStock: true, // offline fallback: stock is unknown
     deliveryTime: deliveryTimeRange,
+    source: 'estimate',
   };
 }
 
@@ -360,33 +329,4 @@ export function getGroceryItems(pincode: string, search: string = '', category: 
       bigbasket: generateStorePrice(item.id, 'bigbasket', pincode),
     },
   }));
-}
-
-// Generate price history for a given product over 7 days for charts
-export function getPriceHistory(itemId: string, store: keyof typeof STORES, pincode: string) {
-  const history = [];
-  const today = new Date();
-  
-  for (let i = 6; i >= 0; i--) {
-    const date = new Date(today);
-    date.setDate(today.getDate() - i);
-    
-    // Seed using day offset
-    const seedString = `${itemId}-${store}-${pincode}-day-${i}`;
-    let hash = 0;
-    for (let j = 0; j < seedString.length; j++) {
-      hash = seedString.charCodeAt(j) + ((hash << 5) - hash);
-    }
-    
-    const storePrice = generateStorePrice(itemId, store, pincode);
-    const flux = 1 + ((hash % 8) * 0.02 - 0.08); // -8% to +6% daily change
-    const price = Math.max(Math.round(storePrice.price * flux), 5);
-    
-    history.push({
-      day: date.toLocaleDateString('en-IN', { weekday: 'short' }),
-      price,
-    });
-  }
-  
-  return history;
 }

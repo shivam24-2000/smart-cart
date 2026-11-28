@@ -26,21 +26,30 @@ app.use((req, res, next) => {
 // ─── Routes ────────────────────────────────────────────────────────────────
 app.use('/api/products',    require('./routes/products'));
 app.use('/api/stores',      require('./routes/stores'));
-app.use('/api/flash-deals', require('./routes/flashDeals'));
 
 // Health check
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
 
-// ─── Background Jobs ───────────────────────────────────────────────────────
-const { scrapeBlinkit } = require('./services/scraper');
+// ─── Safety net ────────────────────────────────────────────────────────────
+// A failure in a background job (e.g. the scraper) must never take down the
+// price API, so log stray async errors instead of letting Node exit.
+process.on('unhandledRejection', (err) => {
+  console.error('[server] Unhandled rejection (kept running):', err && err.message ? err.message.split('\n')[0] : err);
+});
 
-// Start initial scrape 5 seconds after boot, then every 30 minutes
-setTimeout(() => {
-  scrapeBlinkit();
-  setInterval(scrapeBlinkit, 30 * 60 * 1000);
-}, 5000);
+// ─── Background Jobs ───────────────────────────────────────────────────────
+const { scrapeAll } = require('./services/scraper');
+
+// Live price scrape 5 s after boot, then every 30 minutes.
+// Set SCRAPE=0 to run on estimates only (no browser).
+if (process.env.SCRAPE !== '0') {
+  setTimeout(() => {
+    scrapeAll();
+    setInterval(scrapeAll, 30 * 60 * 1000);
+  }, 5000);
+}
 
 // 404 fallback
 app.use((req, res) => {
@@ -58,8 +67,7 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log('│  GET /api/products?pincode=560001                │');
   console.log('│  GET /api/products/:id/history?pincode=&store=   │');
   console.log('│  GET /api/stores                                 │');
-  console.log('│  GET /api/flash-deals                            │');
-  console.log('│  GET /health                                     │');
+    console.log('│  GET /health                                     │');
   console.log('└─────────────────────────────────────────────────┘');
   console.log('');
 });

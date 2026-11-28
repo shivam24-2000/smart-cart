@@ -10,7 +10,7 @@
  *  4. Pincode regional premium
  *  5. Competitor-pressure undercutting (if competitor was cheaper last cycle,
  *     the other store nudges down)
- *  6. Flash deal discount (applied externally from flashDeals.js)
+ *  (Used only where no live scraped price is available; results are labelled "estimate".)
  */
 
 const { BASE_PRICES, STORES } = require('../data/products');

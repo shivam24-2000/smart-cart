@@ -1,217 +1,213 @@
 /**
- * scraper.js — Resilient Blinkit price scraper
+ * scraper.js — live price collection
  *
- * Key fixes vs v1:
- *  - Each product gets its OWN fresh browser context (one ERR_ABORTED
- *    cannot cascade and crash the whole scrape cycle)
- *  - Images/CSS/fonts are blocked (faster, fewer aborted requests)
- *  - Browser liveness is checked before each product; restarts if dead
- *  - priceEngine.js always provides fallback prices when scraping fails
+ * Only Blinkit is scraped. Zepto, Swiggy Instamart and BigBasket put their web
+ * search behind bot-protection challenges (AWS WAF / Akamai); we do not try to
+ * evade those. Prices for those stores are clearly marked as estimates.
+ *
+ * How Blinkit works:
+ *  - The delivery location is taken from the gr_1_lat / gr_1_lon cookies, so we
+ *    open one browser context per pincode with those cookies set.
+ *  - The search page calls /v1/layout/search; we read that JSON response and
+ *    pick the product that matches brand, keywords and pack size.
  */
 
 const { chromium } = require('playwright');
-const { PRODUCTS } = require('../data/products');
+const { PRODUCTS, PINCODE_COORDS } = require('../data/products');
 
-// In-memory cache: { [productId]: { price, originalPrice, deliveryTime, lastUpdated } }
-const scrapedCache = {};
-let isScraping = false;
-
-// Resource types to block (reduces page weight + prevents most ERR_ABORTs)
+const LIVE_TTL_MS = 2 * 60 * 60 * 1000; // live prices older than this fall back to estimates
 const BLOCKED_TYPES = new Set(['image', 'media', 'font', 'stylesheet']);
 
-// ─── Create a fresh stealth context ────────────────────────────────────────
-async function createContext(browser) {
+// cache key: `${store}:${pincode}:${productId}` → { price, originalPrice, inStock, deliveryTime, url, name, updatedAt }
+const cache = new Map();
+const wantedPincodes = new Set(['560001']);
+let isScraping = false;
+
+// ─── Matching helpers ──────────────────────────────────────────────────────
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9.]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** "1 kg" → 1000, "500 ml" → 500, "1 L" → 1000, unknown → null (grams / millilitres) */
+function unitSize(text) {
+  const t = String(text || '').toLowerCase();
+  const m = t.match(/(?:(\d+)\s*x\s*)?(\d+(?:\.\d+)?)\s*(kg|g|gm|gms|grams?|l|ltr|litre|liter|ml)\b/);
+  if (!m) return null;
+  const packs = m[1] ? parseInt(m[1], 10) : 1; // "2 x 100 g" multipacks
+  const n = parseFloat(m[2]) * packs;
+  const u = m[3];
+  if (u === 'kg' || u === 'l' || u === 'ltr' || u === 'litre' || u === 'liter') return Math.round(n * 1000);
+  return Math.round(n);
+}
+
+function pickMatch(product, items) {
+  const { keywords = [], exclude = [] } = product.match || {};
+  const wantSize = unitSize(product.quantity);
+  const candidates = items.filter((it) => {
+    const name = norm(`${it.brand} ${it.name}`);
+    if (!keywords.every((k) => name.includes(norm(k)))) return false;
+    if (exclude.some((k) => name.includes(norm(k)))) return false;
+    // Require the same pack size, so we never compare 100 g against 500 g
+    return wantSize !== null && unitSize(it.unit) === wantSize;
+  });
+  if (!candidates.length) return null;
+  // Prefer in-stock, then cheapest
+  candidates.sort((a, b) => (b.inventory > 0) - (a.inventory > 0) || a.price - b.price);
+  return candidates[0];
+}
+
+function extractBlinkitItems(json) {
+  const out = [];
+  for (const snip of json?.response?.snippets ?? []) {
+    const ci = snip?.data?.atc_action?.add_to_cart?.cart_item;
+    if (!ci || typeof ci.price !== 'number') continue;
+    out.push({
+      id: ci.product_id,
+      name: ci.display_name || ci.product_name,
+      brand: ci.brand || '',
+      unit: ci.unit,
+      price: ci.price,
+      mrp: ci.mrp || ci.price,
+      inventory: ci.inventory ?? 0,
+    });
+  }
+  return out;
+}
+
+// ─── Browser plumbing ──────────────────────────────────────────────────────
+async function newBlinkitContext(browser, coords) {
   const context = await browser.newContext({
-    userAgent:
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
-      '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-    viewport: { width: 1440, height: 900 },
     locale: 'en-IN',
     timezoneId: 'Asia/Kolkata',
-    extraHTTPHeaders: {
-      'Accept-Language': 'en-IN,en;q=0.9',
-      Accept:
-        'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-      'Sec-Fetch-Site': 'none',
-      'Sec-Fetch-Mode': 'navigate',
-      'Sec-Fetch-User': '?1',
-      'Sec-Fetch-Dest': 'document',
-    },
+    viewport: { width: 1280, height: 900 },
   });
-
-  // Mask webdriver flag
-  await context.addInitScript(() => {
-    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-    Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-    Object.defineProperty(navigator, 'languages', { get: () => ['en-IN', 'en'] });
-    window.chrome = { runtime: {} };
-  });
-
-  // Block heavy resource types for speed
-  await context.route('**/*', (route) => {
-    if (BLOCKED_TYPES.has(route.request().resourceType())) {
-      route.abort();
-    } else {
-      route.continue();
-    }
-  });
-
+  await context.addCookies([
+    { name: 'gr_1_lat', value: String(coords.lat), domain: 'blinkit.com', path: '/' },
+    { name: 'gr_1_lon', value: String(coords.lon), domain: 'blinkit.com', path: '/' },
+  ]);
+  await context.route('**/*', (route) =>
+    BLOCKED_TYPES.has(route.request().resourceType()) ? route.abort() : route.continue()
+  );
   return context;
 }
 
-// ─── Price extraction: 3-layer fallback ────────────────────────────────────
-async function extractPrice(page) {
-  return page.evaluate(() => {
-    // Layer A: structured price selectors
-    const selectors = [
-      '[class*="Product__price"]',
-      '[class*="product-price"]',
-      '[class*="ProductPrice"]',
-      '[data-testid="product-price"]',
-      '[class*="price"]',
-    ];
-    for (const sel of selectors) {
-      for (const el of document.querySelectorAll(sel)) {
-        const m = (el.innerText || el.textContent || '').match(/₹\s*(\d+)/);
-        if (m) {
-          const p = parseInt(m[1], 10);
-          if (p > 0 && p < 10000) return { price: p };
+class BlockedError extends Error {}
+
+async function searchBlinkit(page, query) {
+  // Start listening before navigating so we don't miss the response, but attach a
+  // catch immediately: if goto() throws first, this promise would otherwise reject
+  // later with nobody awaiting it, and an unhandled rejection kills the server.
+  const searchResponse = page
+    .waitForResponse((r) => r.url().includes('/v1/layout/search') && r.status() === 200, { timeout: 15000 })
+    .catch(() => null);
+
+  const nav = await page.goto(`https://blinkit.com/s/?q=${encodeURIComponent(query)}`, {
+    waitUntil: 'domcontentloaded',
+    timeout: 25000,
+  });
+  const status = nav ? nav.status() : 0;
+  if (status === 403 || status === 429) throw new BlockedError(`Blinkit returned HTTP ${status}`);
+
+  const res = await searchResponse;
+  if (!res) throw new Error('search results did not load');
+  const items = extractBlinkitItems(await res.json());
+  const bodyText = await page.evaluate(() => document.body.innerText || '').catch(() => '');
+  const eta = bodyText.match(/(\d+)\s*MINS?/i);
+  return { items, deliveryTime: eta ? `${eta[1]} mins` : null };
+}
+
+const MAX_CONSECUTIVE_FAILURES = 4;
+
+async function scrapeBlinkitPincode(browser, pincode) {
+  const coords = PINCODE_COORDS[pincode];
+  if (!coords) return 0;
+  let context = null;
+  let page = null;
+  let ok = 0;
+  let failuresInARow = 0;
+
+  // (Re)open a page whenever the previous one was closed or crashed
+  const ensurePage = async () => {
+    if (page && !page.isClosed()) return page;
+    if (context) await context.close().catch(() => {});
+    context = await newBlinkitContext(browser, coords);
+    page = await context.newPage();
+    return page;
+  };
+
+  try {
+    for (const product of PRODUCTS) {
+      if (!browser.isConnected()) throw new Error('browser disconnected');
+      try {
+        const { items, deliveryTime } = await searchBlinkit(await ensurePage(), product.match?.query || product.name);
+        failuresInARow = 0;
+        const hit = pickMatch(product, items);
+        if (hit) {
+          cache.set(`blinkit:${pincode}:${product.id}`, {
+            price: hit.price,
+            originalPrice: Math.max(hit.mrp, hit.price),
+            inStock: hit.inventory > 0,
+            deliveryTime: deliveryTime || '10 mins',
+            url: `https://blinkit.com/prn/x/prid/${hit.id}`,
+            name: hit.name,
+            updatedAt: new Date().toISOString(),
+          });
+          ok++;
+          console.log(`[scraper] ✓ ${pincode} ${product.name.slice(0, 30).padEnd(30)} ₹${hit.price}  (${hit.name}, ${hit.unit})`);
+        } else {
+          console.log(`[scraper] – ${pincode} ${product.name.slice(0, 30).padEnd(30)} no matching pack (${items.length} results)`);
+        }
+      } catch (err) {
+        if (err instanceof BlockedError) {
+          // Retrying every product would only waste ~20 s each; stop and wait for the next cycle.
+          console.log(`[scraper] ✗ ${pincode}: ${err.message}, so Blinkit is refusing automated requests. Skipping this cycle; prices stay estimates.`);
+          break;
+        }
+        failuresInARow++;
+        console.log(`[scraper] ⚠ ${pincode} ${product.name}: ${String(err.message).split('\n')[0].slice(0, 90)}`);
+        if (page && !page.isClosed()) await page.close().catch(() => {}); // start clean next time
+        if (failuresInARow >= MAX_CONSECUTIVE_FAILURES) {
+          console.log(`[scraper] ✗ ${pincode}: ${failuresInARow} failures in a row, giving up until the next cycle.`);
+          break;
         }
       }
+      // Polite delay with jitter (1.5–3 s)
+      await new Promise((r) => setTimeout(r, 1500 + Math.floor(Math.random() * 1500)));
     }
-
-    // Layer B: walk up from ADD button
-    const addBtns = Array.from(document.querySelectorAll('button, div')).filter(
-      (el) => el.innerText?.trim() === 'ADD' || el.innerText?.trim() === 'Add'
-    );
-    for (const btn of addBtns.slice(0, 3)) {
-      let node = btn;
-      for (let i = 0; i < 8; i++) {
-        if (!node.parentElement) break;
-        node = node.parentElement;
-        const prices = [...(node.innerText || '').matchAll(/₹\s*(\d+)/g)]
-          .map((m2) => parseInt(m2[1], 10))
-          .filter((p) => p > 0 && p < 10000);
-        if (prices.length) return { price: Math.min(...prices) };
-      }
-    }
-
-    // Layer C: any ₹ amount on the page
-    const all = [...(document.body.innerText || '').matchAll(/₹\s*(\d+)/g)]
-      .map((m3) => parseInt(m3[1], 10))
-      .filter((p) => p > 5 && p < 10000);
-    if (all.length) return { price: Math.min(...all) };
-
-    return null;
-  });
-}
-
-// ─── Scrape one product (isolated context so failures don't cascade) ────────
-async function scrapeProduct(browser, product) {
-  let context;
-  try {
-    context = await createContext(browser);
-    const page = await context.newPage();
-
-    const query = encodeURIComponent(`${product.brand} ${product.name}`);
-    await page.goto(`https://blinkit.com/s/?q=${query}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 20000,
-    });
-    await page.waitForTimeout(2500);
-
-    const bodyText = await page.evaluate(() => document.body.innerText || '');
-
-    // Bail if we hit a location gate
-    if (
-      bodyText.includes('Enter your location') ||
-      bodyText.includes('set your location') ||
-      bodyText.includes('delivery location')
-    ) {
-      console.log(`[scraper] □ Location gate — ${product.name}`);
-      return null;
-    }
-
-    const result = await extractPrice(page);
-    if (!result) return null;
-
-    const dm = bodyText.match(/(\d+)\s*-?\s*(\d+)?\s*mins?/i);
-    const deliveryTime = dm ? (dm[2] ? `${dm[1]}-${dm[2]} mins` : `${dm[1]} mins`) : '10 mins';
-    const originalPrice = Math.round(result.price * (1.08 + Math.random() * 0.12));
-
-    return { price: result.price, originalPrice, deliveryTime };
-  } catch (err) {
-    console.log(`[scraper] ⚠  ${product.name}: ${err.message.split('\n')[0].slice(0, 90)}`);
-    return null;
   } finally {
-    // Safe close — won't throw even if browser already crashed
     if (context) await context.close().catch(() => {});
   }
+  return ok;
 }
 
-// ─── Launch a browser instance ─────────────────────────────────────────────
-async function launchBrowser() {
-  return chromium.launch({
-    headless: true,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-blink-features=AutomationControlled',
-      '--disable-dev-shm-usage',
-    ],
-  });
-}
-
-// ─── Main scrape loop ──────────────────────────────────────────────────────
-async function scrapeBlinkit() {
-  if (isScraping) {
-    console.log('[scraper] Already running — skipping');
-    return;
-  }
+async function scrapeAll() {
+  if (isScraping) return;
   isScraping = true;
-  console.log(`[scraper] Starting scrape cycle (${PRODUCTS.length} products)…`);
-
   let browser;
-  let successCount = 0;
-
   try {
-    browser = await launchBrowser();
-
-    for (const product of PRODUCTS) {
-      // Restart browser if it crashed
-      if (!browser.isConnected()) {
-        console.log('[scraper] Browser disconnected — restarting…');
-        await browser.close().catch(() => {});
-        browser = await launchBrowser();
-      }
-
-      const result = await scrapeProduct(browser, product);
-
-      if (result) {
-        scrapedCache[product.id] = { ...result, lastUpdated: new Date() };
-        console.log(
-          `[scraper] ✓ ${product.name.slice(0, 28).padEnd(28)} ₹${result.price} · ${result.deliveryTime}`
-        );
-        successCount++;
-      } else {
-        console.log(`[scraper] ✗ ${product.name} — using priceEngine fallback`);
-      }
-
-      // Polite delay with jitter (2–4 s)
-      await new Promise((r) => setTimeout(r, 2000 + Math.floor(Math.random() * 2000)));
+    browser = await chromium.launch({ headless: true });
+    for (const pincode of [...wantedPincodes]) {
+      const ok = await scrapeBlinkitPincode(browser, pincode);
+      console.log(`[scraper] Blinkit ${pincode}: ${ok}/${PRODUCTS.length} live prices`);
     }
-
-    console.log(`[scraper] Cycle complete — ${successCount}/${PRODUCTS.length} updated`);
   } catch (err) {
-    console.error('[scraper] Fatal error:', err.message);
+    console.error('[scraper] Cycle aborted:', String(err.message).split('\n')[0]);
   } finally {
     if (browser) await browser.close().catch(() => {});
     isScraping = false;
   }
 }
 
-function getScrapedData(productId) {
-  return scrapedCache[productId] || null;
+/** Called by the products route so we only scrape locations people actually use. */
+function notePincode(pincode) {
+  if (!PINCODE_COORDS[pincode] || wantedPincodes.has(pincode)) return;
+  wantedPincodes.add(pincode);
+  setTimeout(scrapeAll, 1000); // picks it up now, or on the next cycle if one is running
 }
 
-module.exports = { scrapeBlinkit, getScrapedData };
+function getLivePrice(store, pincode, productId) {
+  const hit = cache.get(`${store}:${pincode}:${productId}`);
+  if (!hit) return null;
+  if (Date.now() - new Date(hit.updatedAt).getTime() > LIVE_TTL_MS) return null;
+  return hit;
+}
+
+module.exports = { scrapeAll, notePincode, getLivePrice, pickMatch, unitSize };

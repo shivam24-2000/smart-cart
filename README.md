@@ -174,5 +174,6 @@ The scraper is isolated from the API: failures are logged and never take the ser
 - **Product images:** Open Food Facts contributors (CC BY-SA), Wikimedia Commons (CC BY-SA) and Unsplash. See [`assets/products/CREDITS.md`](assets/products/CREDITS.md).
 - **Avatars:** [DiceBear](https://www.dicebear.com) "Avataaars" style, based on [Avataaars](https://avataaars.com) by Pablo Stanley (free for personal and commercial use).
 - **Font:** Plus Jakarta Sans (SIL Open Font License).
+- **Store logos** (`assets/stores/`): the official app icons from each app's App Store listing. They're trademarks of Blinkit, Zepto, Swiggy and BigBasket, used only to identify where a price comes from. Check each brand's guidelines, or get permission, before a commercial release.
 
 Store names are used only to identify where prices come from. SmartCart is not affiliated with Blinkit, Zepto, Swiggy or BigBasket.

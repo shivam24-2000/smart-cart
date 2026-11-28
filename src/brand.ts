@@ -1,11 +1,22 @@
 import type { StoreId } from './types';
 
-/** Monogram badges for each store (brand colours, not logos). */
-export const STORE_BRAND: Record<StoreId, { mark: string; bg: string; fg: string }> = {
-  blinkit: { mark: 'b', bg: '#F8CB46', fg: '#1B1B1B' },
-  zepto: { mark: 'z', bg: '#5B1E8E', fg: '#FFFFFF' },
-  swiggy: { mark: 'IM', bg: '#FC8019', fg: '#FFFFFF' },
-  bigbasket: { mark: 'bb', bg: '#689F1F', fg: '#FFFFFF' },
+/**
+ * Official app icons (from each app's App Store listing). Trademarks of their owners,
+ * shown only to identify where a price comes from.
+ */
+export const STORE_ICONS: Record<StoreId, number> = {
+  blinkit: require('../assets/stores/blinkit.png'),
+  zepto: require('../assets/stores/zepto.png'),
+  swiggy: require('../assets/stores/swiggy.png'),
+  bigbasket: require('../assets/stores/bigbasket.png'),
+};
+
+/** Brand colours matching the icons (used behind the icon while it loads). */
+export const STORE_BRAND: Record<StoreId, { bg: string }> = {
+  blinkit: { bg: '#F8CB46' },
+  zepto: { bg: '#5B1E8E' },
+  swiggy: { bg: '#0057FF' },
+  bigbasket: { bg: '#A6CE39' },
 };
 
 export interface CategoryMeta {

@@ -1,10 +1,11 @@
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { Minus, Plus } from 'lucide-react-native';
 import React, { memo, useRef } from 'react';
 import {
   ActivityIndicator, Animated, Pressable, PressableProps, StyleProp, StyleSheet, Text, View, ViewStyle,
 } from 'react-native';
-import { STORE_BRAND } from '../brand';
+import { STORE_BRAND, STORE_ICONS } from '../brand';
 import { STORES } from '../mockData';
 import { elevation, font, makeStyles, radius, space, useTheme } from '../theme';
 import type { StoreId } from '../types';
@@ -114,12 +115,18 @@ export function Segmented<T extends string>({ options, value, onChange }: {
 }
 
 // ─── Store badge (monogram) and label ──────────────────────────────────────
+/** The store's official app icon (bundled, so it shows instantly and offline). */
 export const StoreBadge = memo(function StoreBadge({ id, size = 24, dim }: { id: StoreId; size?: number; dim?: boolean }) {
   const s = useStyles();
-  const b = STORE_BRAND[id];
   return (
-    <View style={[s.badgeCircle, { width: size, height: size, borderRadius: size * 0.32, backgroundColor: b.bg }, dim && { opacity: 0.35 }]}>
-      <Text style={[s.badgeMark, { color: b.fg, fontSize: size * (b.mark.length > 1 ? 0.38 : 0.5) }]}>{b.mark}</Text>
+    <View style={[s.badgeCircle, { width: size, height: size, borderRadius: size * 0.24, backgroundColor: STORE_BRAND[id].bg }, dim && { opacity: 0.35 }]}>
+      <Image
+        source={STORE_ICONS[id]}
+        style={{ width: size, height: size }}
+        contentFit="cover"
+        cachePolicy="memory"
+        accessibilityLabel={`${STORES[id].name} logo`}
+      />
     </View>
   );
 });
@@ -235,8 +242,7 @@ const useStyles = makeStyles((t) => ({
   segmentText: { fontSize: 13, color: t.textMuted, fontWeight: '600' },
   segmentTextActive: { color: t.text, fontWeight: '700' },
 
-  badgeCircle: { alignItems: 'center', justifyContent: 'center' },
-  badgeMark: { fontWeight: '800', letterSpacing: -0.3 },
+  badgeCircle: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   storeLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   storeName: { fontSize: 13, color: t.text, fontWeight: '600', flexShrink: 1 },
   storeNameBody: { fontSize: 15, color: t.text, fontWeight: '700', flexShrink: 1 },

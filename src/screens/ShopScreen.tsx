@@ -18,6 +18,7 @@ import { useUi } from '../store/ui';
 import { useUserStore } from '../store/user';
 import { elevation, font, makeStyles, radius, space, useTheme } from '../theme';
 import type { GroceryItem, StoreId } from '../types';
+import { tr, trn } from '../i18n';
 
 const LOGO = require('../../assets/logo.png');
 
@@ -105,11 +106,11 @@ export function ShopScreen() {
           const meta = CATEGORY_META[c] ?? CATEGORY_META.All;
           const active = category === c;
           return (
-            <PressableScale key={c} onPress={() => setCategory(c)} style={s.cat} accessibilityState={{ selected: active }} accessibilityLabel={meta.label}>
+            <PressableScale key={c} onPress={() => setCategory(c)} style={s.cat} accessibilityState={{ selected: active }} accessibilityLabel={tr(meta.label)}>
               <View style={[s.catTile, { backgroundColor: categoryTint(c, t.dark) }, active && s.catTileActive]}>
                 <Text style={s.catEmoji}>{meta.emoji}</Text>
               </View>
-              <Text style={[s.catLabel, active && s.catLabelActive]} numberOfLines={1}>{meta.label}</Text>
+              <Text style={[s.catLabel, active && s.catLabelActive]} numberOfLines={1}>{tr(meta.label)}</Text>
             </PressableScale>
           );
         })}
@@ -124,15 +125,15 @@ export function ShopScreen() {
 
       <View style={s.listHead}>
         <Text style={s.listTitle}>
-          {deferredQuery.trim() ? `Results for “${deferredQuery.trim()}”` : category === 'All' ? 'All products' : CATEGORY_META[category]?.label ?? category}
+          {deferredQuery.trim() ? tr('Results for “{query}”', { query: deferredQuery.trim() }) : category === 'All' ? tr('All products') : tr(CATEGORY_META[category]?.label ?? category)}
         </Text>
-        <Text style={s.listCount}>{items.length} items</Text>
+        <Text style={s.listCount}>{trn(items.length, '{count} item', '{count} items')}</Text>
       </View>
       <View style={s.sortRow}>
         {SORTS.map((o) => (
           <Pressable key={o.value} onPress={() => setSort(o.value)} hitSlop={6}
             style={[s.sortPill, sort === o.value && s.sortPillActive]} accessibilityState={{ selected: sort === o.value }}>
-            <Text style={[s.sort, sort === o.value && s.sortActive]}>{o.label}</Text>
+            <Text style={[s.sort, sort === o.value && s.sortActive]}>{tr(o.label)}</Text>
           </Pressable>
         ))}
       </View>
@@ -159,15 +160,15 @@ export function ShopScreen() {
           ListEmptyComponent={
             <EmptyState
               icon={<Search size={34} color={t.primary} />}
-              title={query ? `No results for “${query.trim()}”` : 'Nothing in this category'}
-              body={category !== 'All' ? `We only searched ${CATEGORY_META[category]?.label}. Try all categories, or one of these:` : 'Try one of these:'}
+              title={query ? tr('No results for “{query}”', { query: query.trim() }) : tr('Nothing in this category')}
+              body={category !== 'All' ? tr('We only searched {category}. Try all categories, or one of these:', { category: tr(CATEGORY_META[category]?.label ?? category) }) : tr('Try one of these:')}
               action={
                 <View style={{ alignItems: 'center', gap: space.md, marginTop: space.sm }}>
                   <View style={s.suggestRow}>
                     {POPULAR_SEARCHES.slice(0, 4).map((w) => <Chip key={w} label={w} active={false} onPress={() => { setCategory('All'); runSearch(w); }} />)}
                   </View>
                   {(category !== 'All' || query) && (
-                    <Pressable onPress={resetFilters} hitSlop={8}><Text style={s.link}>Clear search and filters</Text></Pressable>
+                    <Pressable onPress={resetFilters} hitSlop={8}><Text style={s.link}>{tr('Clear search and filters')}</Text></Pressable>
                   )}
                 </View>
               }
@@ -211,22 +212,22 @@ function Hero({ query, setQuery, onFocus, onBlur, onSubmit }: {
             <Image source={LOGO} style={s.logo} contentFit="cover" />
             <Text style={s.brand}>SmartCart</Text>
           </View>
-          <PressableScale onPress={() => setLocationOpen(true)} style={s.locPill} accessibilityLabel="Change delivery location">
+          <PressableScale onPress={() => setLocationOpen(true)} style={s.locPill} accessibilityLabel={tr('Change delivery location')}>
             <MapPin size={14} color="#FFFFFF" />
             <Text style={s.locText} numberOfLines={1}>{location.code}</Text>
             <ChevronDown size={14} color="#FFFFFF" />
           </PressableScale>
         </View>
 
-        <Text style={s.heroHello}>{name ? `Hi ${name} 👋` : 'Hi there 👋'}</Text>
-        <Text style={s.heroTitle}>Same groceries.{'\n'}Lowest price.</Text>
+        <Text style={s.heroHello}>{name ? tr('Hi {name} 👋', { name }) : tr('Hi there 👋')}</Text>
+        <Text style={s.heroTitle}>{tr('Same groceries.\nLowest price.')}</Text>
         <View style={s.heroStores}>
           <View style={s.badgeStack}>
             {STORE_IDS.map((id, i) => (
               <View key={id} style={[s.stackItem, { marginLeft: i ? -6 : 0, zIndex: 4 - i }]}><StoreBadge id={id} size={22} /></View>
             ))}
           </View>
-          <Text style={s.heroSub} numberOfLines={1}>Comparing 4 apps in {location.city.split(',')[0]}</Text>
+          <Text style={s.heroSub} numberOfLines={1}>{tr('Comparing 4 apps in {city}', { city: location.city.split(',')[0] })}</Text>
         </View>
       </LinearGradient>
 
@@ -235,7 +236,7 @@ function Hero({ query, setQuery, onFocus, onBlur, onSubmit }: {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Search milk, atta, chips…"
+          placeholder={tr('Search milk, atta, chips…')}
           placeholderTextColor={t.textSubtle}
           style={s.searchInput}
           returnKeyType="search"
@@ -243,10 +244,10 @@ function Hero({ query, setQuery, onFocus, onBlur, onSubmit }: {
           onFocus={onFocus}
           onBlur={onBlur}
           onSubmitEditing={onSubmit}
-          accessibilityLabel="Search products"
+          accessibilityLabel={tr('Search products')}
         />
         {query ? (
-          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel="Clear search" style={s.clearBtn}>
+          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel={tr('Clear search')} style={s.clearBtn}>
             <X size={14} color={t.textMuted} />
           </Pressable>
         ) : null}
@@ -265,9 +266,9 @@ function SearchSuggestions({ onPick }: { onPick: (q: string) => void }) {
       {recent.length > 0 && (
         <>
           <View style={s.suggestHead}>
-            <Text style={s.suggestTitle}>Recent</Text>
+            <Text style={s.suggestTitle}>{tr('Recent')}</Text>
             <Pressable onPress={() => useUserStore.getState().clearRecentSearches()} hitSlop={8}>
-              <Text style={s.link}>Clear</Text>
+              <Text style={s.link}>{tr('Clear')}</Text>
             </Pressable>
           </View>
           {recent.map((r) => (
@@ -278,7 +279,7 @@ function SearchSuggestions({ onPick }: { onPick: (q: string) => void }) {
           ))}
         </>
       )}
-      <Text style={[s.suggestTitle, { marginTop: recent.length ? space.lg : 0, marginBottom: space.sm }]}>Popular</Text>
+      <Text style={[s.suggestTitle, { marginTop: recent.length ? space.lg : 0, marginBottom: space.sm }]}>{tr('Popular')}</Text>
       <View style={[s.suggestRow, { justifyContent: 'flex-start' }]}>
         {POPULAR_SEARCHES.map((w) => <Chip key={w} label={w} active={false} onPress={() => onPick(w)} />)}
       </View>
@@ -303,9 +304,9 @@ const Leaderboard = memo(function Leaderboard({ products }: { products: GroceryI
       <View style={s.boardHead}>
         <View style={s.boardIcon}><TrendingDown size={18} color={t.primary} /></View>
         <View style={{ flex: 1 }}>
-          <Text style={s.boardKicker}>CHEAPEST APP NEAR YOU</Text>
+          <Text style={s.boardKicker}>{tr('CHEAPEST APP NEAR YOU')}</Text>
           <Text style={s.boardTitle}>
-            {STORES[top.id].name} wins on {top.n} of {products.length} items
+            {tr('{store} wins on {n} of {total} items', { store: STORES[top.id].name, n: top.n, total: products.length })}
           </Text>
         </View>
       </View>
@@ -339,15 +340,15 @@ const PriceGaps = memo(function PriceGaps({ products, onOpen }: { products: Groc
     <View>
       <View style={s.railHead}>
         <Sparkles size={18} color={t.accent} />
-        <Text style={s.railTitle}>Biggest price gaps</Text>
+        <Text style={s.railTitle}>{tr('Biggest price gaps')}</Text>
       </View>
-      <Text style={s.railSub}>Same product, very different prices across apps</Text>
+      <Text style={s.railSub}>{tr('Same product, very different prices across apps')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail} decelerationRate="fast" snapToInterval={156}>
         {top.map(({ p, saving, best }) => (
           <PressableScale key={p.id} onPress={() => onOpen(p.id)} style={s.gapCard}>
             <View>
               <ProductImage product={p} size={124} radius={14} />
-              <View style={s.gapSave}><Text style={s.gapSaveText}>Save {rupees(saving)}</Text></View>
+              <View style={s.gapSave}><Text style={s.gapSaveText}>{tr('Save {amount}', { amount: rupees(saving) })}</Text></View>
             </View>
             <Text style={s.gapName} numberOfLines={2}>{p.name}</Text>
             <View style={s.gapBottom}>
@@ -375,30 +376,29 @@ function DataNote() {
 
   const retry = () => useCatalogStore.getState().load(useUserStore.getState().location.code, { refreshing: true });
   const explain = () => Alert.alert(
-    'About these prices',
-    `${liveStores.length ? `Prices from ${liveStores.map((id) => STORES[id].name).join(', ')} are checked live for your area.\n\n` : ''}` +
-    'Prices marked ~ are estimates. Those apps don’t let us check prices automatically, so the real price may differ a little. ' +
-    'Always confirm the final price in the app before you pay.',
+    tr('About these prices'),
+    (liveStores.length ? tr('Prices from {stores} are checked live for your area.', { stores: liveStores.map((id) => STORES[id].name).join(', ') }) + '\n\n' : '') +
+    tr('Prices marked ~ are estimates. Those apps don’t let us check prices automatically, so the real price may differ a little. Always confirm the final price in the app before you pay.'),
   );
 
   if (offline) {
     return (
       <View style={[s.notice, s.noticeWarn]}>
         <WifiOff size={16} color={t.warning} />
-        <Text style={[s.noticeText, { color: t.warning }]}>Can’t reach the price server. Showing estimates.</Text>
-        <Pressable onPress={retry} hitSlop={8} style={s.retry} accessibilityRole="button" accessibilityLabel="Retry">
+        <Text style={[s.noticeText, { color: t.warning }]}>{tr('Can’t reach the price server. Showing estimates.')}</Text>
+        <Pressable onPress={retry} hitSlop={8} style={s.retry} accessibilityRole="button" accessibilityLabel={tr('Retry')}>
           <RefreshCw size={14} color={t.warning} />
-          <Text style={[s.retryText, { color: t.warning }]}>Retry</Text>
+          <Text style={[s.retryText, { color: t.warning }]}>{tr('Retry')}</Text>
         </Pressable>
       </View>
     );
   }
   return (
-    <Pressable onPress={explain} style={s.dataNoteRow} accessibilityRole="button" accessibilityLabel="About these prices">
+    <Pressable onPress={explain} style={s.dataNoteRow} accessibilityRole="button" accessibilityLabel={tr('About these prices')}>
       <Info size={13} color={t.textSubtle} />
       <Text style={s.dataNote}>
-        {liveStores.length ? `● Live from ${liveStores.map((id) => STORES[id].name).join(', ')} · ` : ''}
-        ~ = estimated price{lastUpdated ? ` · updated ${timeAgo(lastUpdated)}` : ''}
+        {liveStores.length ? tr('● Live from {stores}', { stores: liveStores.map((id) => STORES[id].name).join(', ') }) + ' · ' : ''}
+        {tr('~ = estimated price')}{lastUpdated ? ' · ' + tr('updated {time}', { time: timeAgo(lastUpdated) }) : ''}
       </Text>
     </Pressable>
   );
@@ -415,7 +415,7 @@ function CartBar() {
   const best = bestSplit ?? bestSingle;
   const saving = Math.max(worstSingleTotal - best.total, 0);
   return (
-    <PressableScale style={s.cartBar} onPress={() => setTab('cart')} accessibilityRole="button" accessibilityLabel="Open cart">
+    <PressableScale style={s.cartBar} onPress={() => setTab('cart')} accessibilityRole="button" accessibilityLabel={tr('Open cart')}>
       <View style={s.badgeStack}>
         {best.stores.map((sp, i) => (
           <View key={sp.storeId} style={[s.stackItem, { marginLeft: i ? -8 : 0, zIndex: 4 - i }]}><StoreBadge id={sp.storeId} size={30} /></View>
@@ -423,11 +423,11 @@ function CartBar() {
       </View>
       <View style={{ flex: 1 }}>
         <Text style={s.cartBarTitle}>
-          {count} item{count > 1 ? 's' : ''} · {rupees(best.total)}<Text style={s.cartBarFees}> incl. delivery</Text>
+          {trn(count, '{count} item', '{count} items')} · {rupees(best.total)}<Text style={s.cartBarFees}> {tr('incl. delivery')}</Text>
         </Text>
         <Text style={s.cartBarSub} numberOfLines={1}>
-          {saving > 0 ? `You save ${rupees(saving)}` : 'Best price found'}
-          {bestSplit ? ` · split across ${bestSplit.stores.length} apps` : ` on ${STORES[bestSingle.singleStore!].name}`}
+          {saving > 0 ? tr('You save {amount}', { amount: rupees(saving) }) : tr('Best price found')}
+          {' · '}{bestSplit ? tr('split across {n} apps', { n: bestSplit.stores.length }) : tr('on {store}', { store: STORES[bestSingle.singleStore!].name })}
         </Text>
       </View>
       <View style={s.cartBarGo}><ArrowRight size={18} color={t.onPrimary} /></View>

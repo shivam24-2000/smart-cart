@@ -7,6 +7,7 @@ import { useUserStore } from '../store/user';
 import { font, makeStyles, radius, space, useTheme } from '../theme';
 import type { SavedAddress } from '../types';
 import { Button, Segmented } from './ui';
+import { tr } from '../i18n';
 
 interface Props {
   visible: boolean;
@@ -42,16 +43,16 @@ export function AddressForm({ visible, editing, onClose }: Props) {
       setCity(place.city);
       if (!line.trim() && place.addressLine) setLine(place.addressLine);
     } catch (e: any) {
-      setError(e?.message ?? 'Couldn’t detect your location.');
+      setError(e?.message ?? tr('Couldn’t detect your location.'));
     } finally {
       setLocating(false);
     }
   };
 
   const save = () => {
-    if (!line.trim()) return setError('Enter your address.');
-    if (!/^\d{6}$/.test(pincode)) return setError('Pincode must be 6 digits.');
-    if (!city.trim()) return setError('Enter your area or city.');
+    if (!line.trim()) return setError(tr('Enter your address.'));
+    if (!/^\d{6}$/.test(pincode)) return setError(tr('Pincode must be 6 digits.'));
+    if (!city.trim()) return setError(tr('Enter your area or city.'));
     useUserStore.getState().saveAddress({ id: editing?.id, label, addressLine: line, pincode, city: city.trim() });
     onClose();
   };
@@ -61,30 +62,30 @@ export function AddressForm({ visible, editing, onClose }: Props) {
       <SafeAreaView style={s.screen} edges={['bottom']}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={s.header}>
-            <Text style={s.title}>{editing ? 'Edit address' : 'New address'}</Text>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close"><X size={22} color={t.text} /></Pressable>
+            <Text style={s.title}>{editing ? tr('Edit address') : tr('New address')}</Text>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityLabel={tr('Close')}><X size={22} color={t.text} /></Pressable>
           </View>
           <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-            <Button variant="secondary" label={locating ? 'Locating…' : 'Use my current location'} loading={locating}
+            <Button variant="secondary" label={locating ? tr('Locating…') : tr('Use my current location')} loading={locating}
               icon={<LocateFixed size={18} color={t.text} />} onPress={useGps} />
             <Segmented value={label} onChange={setLabel}
-              options={[{ value: 'Home', label: 'Home' }, { value: 'Work', label: 'Work' }, { value: 'Other', label: 'Other' }]} />
-            <Field label="Address">
+              options={[{ value: 'Home', label: tr('Home') }, { value: 'Work', label: tr('Work') }, { value: 'Other', label: tr('Other') }]} />
+            <Field label={tr('Address')}>
               <TextInput style={[s.input, { height: 72, paddingTop: 12 }]} multiline value={line} onChangeText={setLine}
-                placeholder="Flat, building, street" placeholderTextColor={t.textSubtle} />
+                placeholder={tr('Flat, building, street')} placeholderTextColor={t.textSubtle} />
             </Field>
             <View style={{ flexDirection: 'row', gap: space.md }}>
-              <Field label="Pincode" style={{ flex: 1 }}>
+              <Field label={tr('Pincode')} style={{ flex: 1 }}>
                 <TextInput style={s.input} value={pincode} keyboardType="number-pad" maxLength={6}
                   onChangeText={(v) => setPincode(v.replace(/\D/g, ''))} placeholder="560001" placeholderTextColor={t.textSubtle} />
               </Field>
-              <Field label="Area / city" style={{ flex: 1.6 }}>
+              <Field label={tr('Area / city')} style={{ flex: 1.6 }}>
                 <TextInput style={s.input} value={city} onChangeText={setCity} placeholder="Koramangala, Bengaluru" placeholderTextColor={t.textSubtle} />
               </Field>
             </View>
             {error ? <Text style={s.error}>{error}</Text> : null}
           </ScrollView>
-          <View style={s.footer}><Button label="Save address" onPress={save} /></View>
+          <View style={s.footer}><Button label={tr('Save address')} onPress={save} /></View>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>

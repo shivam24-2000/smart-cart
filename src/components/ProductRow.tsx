@@ -9,6 +9,7 @@ import { addToCart, removeFromCart } from '../store/cartActions';
 import { elevation, makeStyles, radius, space, useTheme } from '../theme';
 import type { GroceryItem } from '../types';
 import { PressableScale, QtyControl, StoreBadge } from './ui';
+import { tr } from '../i18n';
 
 export const ROW_HEIGHT = 176;
 export const ROW_GAP = 12;
@@ -37,7 +38,7 @@ export const ProductRow = memo(function ProductRow({ item, onOpen }: Props) {
           <View style={s.priceRow}>
             <Text style={s.price}>{live ? '' : '~'}{rupees(best.price)}</Text>
             {spread.saving >= 3 && (
-              <View style={s.savePill}><Text style={s.saveText}>Save {rupees(spread.saving)}</Text></View>
+              <View style={s.savePill}><Text style={s.saveText}>{tr('Save {amount}', { amount: rupees(spread.saving) })}</Text></View>
             )}
           </View>
         </View>
@@ -56,9 +57,9 @@ export const ProductRow = memo(function ProductRow({ item, onOpen }: Props) {
                   {p.source === 'live' ? '' : '~'}{rupees(p.price)}
                 </Text>
               ) : (
-                <Text style={s.cellOut}>Out</Text>
+                <Text style={s.cellOut}>{tr('Out')}</Text>
               )}
-              {isBest && <View style={s.bestTag}><Text style={s.bestTagText}>BEST</Text></View>}
+              {isBest && <View style={s.bestTag}><Text style={s.bestTagText}>{tr('BEST')}</Text></View>}
             </View>
           );
         })}

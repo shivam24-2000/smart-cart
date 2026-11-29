@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, EmptyState, PressableScale, QtyControl, SectionTitle, StoreBadge } from '../components/ui';
 import { ProductImage } from '../components/ProductImage';
-import { rupees } from '../lib/format';
+import { formatEta, rupees } from '../lib/format';
 import type { CartPlan, StorePlan } from '../lib/optimizer';
 import { STORES } from '../mockData';
 import { useCartCount } from '../store/cart';
@@ -13,6 +13,7 @@ import { addToCart, clearCart, removeFromCart } from '../store/cartActions';
 import { useChosenPlan } from '../store/hooks';
 import { useUi } from '../store/ui';
 import { elevation, font, makeStyles, radius, space, useTheme } from '../theme';
+import { tr, trn } from '../i18n';
 
 export function CartScreen() {
   const s = useStyles();
@@ -26,12 +27,12 @@ export function CartScreen() {
   if (entries.length === 0 || !plan || !bestSingle) {
     return (
       <View style={[s.screen, { paddingTop: insets.top + space.sm }]}>
-        <Text style={[s.title, s.pad]}>Your cart</Text>
+        <Text style={[s.title, s.pad]}>{tr('Your cart')}</Text>
         <EmptyState
           icon={<ShoppingBasket size={38} color={t.primary} />}
-          title="Your cart is empty"
-          body="Add groceries and we’ll work out which app, or mix of apps, is cheapest after delivery fees."
-          action={<Button label="Start shopping" onPress={() => setTab('shop')} style={{ marginTop: space.lg, alignSelf: 'stretch' }}
+          title={tr('Your cart is empty')}
+          body={tr('Add groceries and we’ll work out which app, or mix of apps, is cheapest after delivery fees.')}
+          action={<Button label={tr('Start shopping')} onPress={() => setTab('shop')} style={{ marginTop: space.lg, alignSelf: 'stretch' }}
             iconRight={<ArrowRight size={18} color={t.onPrimary} />} />}
         />
       </View>
@@ -48,10 +49,10 @@ export function CartScreen() {
       <ScrollView contentContainerStyle={[s.content, { paddingTop: insets.top + space.sm }]} showsVerticalScrollIndicator={false}>
         <View style={s.titleRow}>
           <View>
-            <Text style={s.title}>Your cart</Text>
-            <Text style={s.subtitle}>{count} item{count > 1 ? 's' : ''} · compared across 4 apps</Text>
+            <Text style={s.title}>{tr('Your cart')}</Text>
+            <Text style={s.subtitle}>{trn(count, '{count} item', '{count} items')} · {tr('compared across 4 apps')}</Text>
           </View>
-          <Pressable onPress={clearCart} hitSlop={10} style={s.clearBtn} accessibilityLabel="Clear cart">
+          <Pressable onPress={clearCart} hitSlop={10} style={s.clearBtn} accessibilityLabel={tr('Clear cart')}>
             <Trash2 size={16} color={t.textMuted} />
           </Pressable>
         </View>
@@ -59,7 +60,7 @@ export function CartScreen() {
         {/* ─── Best pick ─── */}
         <LinearGradient colors={[t.heroFrom, t.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.pick}>
           <View style={[s.blob, { width: 160, height: 160, right: -50, top: -60 }]} />
-          <Text style={s.pickKicker}>{plan === (bestSplit ?? bestSingle) ? 'SMARTCART PICK' : 'YOUR CHOICE'}</Text>
+          <Text style={s.pickKicker}>{plan === (bestSplit ?? bestSingle) ? tr('SMARTCART PICK') : tr('YOUR CHOICE')}</Text>
           <View style={s.pickRow}>
             <Text style={s.pickTotal}>{rupees(plan.total)}</Text>
             <View style={s.badgeStack}>
@@ -72,14 +73,14 @@ export function CartScreen() {
           </View>
           <Text style={s.pickWhere}>
             {isSplit
-              ? `Split across ${plan.stores.map((x) => STORES[x.storeId].name).join(' + ')}`
-              : `Everything from ${STORES[plan.stores[0].storeId].name}`}
+              ? tr('Split across {stores}', { stores: plan.stores.map((x) => STORES[x.storeId].name).join(' + ') })
+              : tr('Everything from {store}', { store: STORES[plan.stores[0].storeId].name })}
           </Text>
           <View style={s.pickChips}>
-            {saving > 0 && <View style={s.pickChip}><Text style={s.pickChipText}>You save {rupees(saving)}</Text></View>}
+            {saving > 0 && <View style={s.pickChip}><Text style={s.pickChipText}>{tr('You save {amount}', { amount: rupees(saving) })}</Text></View>}
             <View style={s.pickChipGhost}>
               <Clock size={12} color="#FFFFFF" />
-              <Text style={s.pickChipGhostText}>{plan.stores.map((x) => x.deliveryTime).join(' / ')}</Text>
+              <Text style={s.pickChipGhostText}>{plan.stores.map((x) => formatEta(x.deliveryTime)).join(' / ')}</Text>
             </View>
           </View>
         </LinearGradient>
@@ -90,23 +91,23 @@ export function CartScreen() {
             <ToggleCard
               selected={plan === bestSingle}
               onPress={() => setPlanChoice({ kind: 'single', storeId: bestSingle.singleStore! })}
-              label="One app"
+              label={tr('One app')}
               value={rupees(bestSingle.total)}
-              sub={`${STORES[bestSingle.singleStore!].name} · 1 delivery`}
+              sub={tr('{store} · 1 delivery', { store: STORES[bestSingle.singleStore!].name })}
             />
             <ToggleCard
               selected={plan === bestSplit}
               onPress={() => setPlanChoice({ kind: 'split' })}
-              label={`Split (${bestSplit.stores.length} apps)`}
+              label={tr('Split ({n} apps)', { n: bestSplit.stores.length })}
               value={rupees(bestSplit.total)}
-              sub={`${rupees(bestSingle.total - bestSplit.total)} cheaper`}
+              sub={tr('{amount} cheaper', { amount: rupees(bestSingle.total - bestSplit.total) })}
               highlight
             />
           </View>
         )}
 
         {/* ─── Every app ─── */}
-        <SectionTitle title="Every app, side by side" subtitle="Total including delivery & platform fees" />
+        <SectionTitle title={tr('Every app, side by side')} subtitle={tr('Total including delivery & platform fees')} />
         <View style={s.card}>
           {singles.map((p) => (
             <AppBar key={p.singleStore} plan={p} selected={plan === p} min={minTotal} max={maxTotal}
@@ -115,28 +116,28 @@ export function CartScreen() {
         </View>
 
         {/* ─── Breakdown ─── */}
-        <SectionTitle title={isSplit ? `Your ${plan.stores.length} orders` : 'Your order'} />
+        <SectionTitle title={isSplit ? tr('Your {n} orders', { n: plan.stores.length }) : tr('Your order')} />
         <View style={{ gap: space.md }}>
           {plan.stores.map((sp) => <StoreOrder key={sp.storeId} plan={sp} />)}
         </View>
         {plan.unavailable.length > 0 && (
           <View style={[s.notice, { marginTop: space.md }]}>
             <AlertTriangle size={16} color={t.warning} />
-            <Text style={s.noticeText}>Not in stock: {plan.unavailable.map((p) => p.name).join(', ')}</Text>
+            <Text style={s.noticeText}>{tr('Not in stock: {items}', { items: plan.unavailable.map((p) => p.name).join(', ') })}</Text>
           </View>
         )}
         {plan.hasEstimates && (
-          <Text style={s.footnote}>Prices marked ~ are estimates. Each app sets the final price at checkout.</Text>
+          <Text style={s.footnote}>{tr('Prices marked ~ are estimates. Each app sets the final price at checkout.')}</Text>
         )}
       </ScrollView>
 
       <View style={s.footer}>
         <View>
-          <Text style={s.footerLabel}>To pay</Text>
+          <Text style={s.footerLabel}>{tr('To pay')}</Text>
           <Text style={s.footerTotal}>{rupees(plan.total)}</Text>
         </View>
         <Button
-          label={isSplit ? `Place ${plan.stores.length} orders` : `Order on ${STORES[plan.stores[0].storeId].name}`}
+          label={isSplit ? tr('Place {n} orders', { n: plan.stores.length }) : tr('Order on {store}', { store: STORES[plan.stores[0].storeId].name })}
           onPress={() => useUi.getState().setCheckoutOpen(true)}
           iconRight={<ArrowRight size={18} color={t.onPrimary} />}
           style={{ flex: 1 }}
@@ -172,8 +173,8 @@ function AppBar({ plan, selected, min, max, onPress }: { plan: CartPlan; selecte
       <View style={{ flex: 1, gap: 6 }}>
         <View style={s.appTop}>
           <Text style={s.appName}>{STORES[id].name}</Text>
-          {isMin && <Text style={s.cheapest}>CHEAPEST</Text>}
-          {plan.unavailable.length > 0 && <Text style={s.unavail}>{plan.unavailable.length} unavailable</Text>}
+          {isMin && <Text style={s.cheapest}>{tr('CHEAPEST')}</Text>}
+          {plan.unavailable.length > 0 && <Text style={s.unavail}>{tr('{n} unavailable', { n: plan.unavailable.length })}</Text>}
           <Text style={[s.appTotal, isMin && { color: t.primary }]}>{rupees(plan.total)}</Text>
         </View>
         <View style={s.track}>
@@ -196,7 +197,7 @@ function StoreOrder({ plan }: { plan: StorePlan }) {
         <StoreBadge id={plan.storeId} size={36} />
         <View style={{ flex: 1 }}>
           <Text style={s.orderStore}>{cfg.name}</Text>
-          <Text style={s.orderMeta}>{plan.lines.length} item{plan.lines.length > 1 ? 's' : ''} · arrives in {plan.deliveryTime}</Text>
+          <Text style={s.orderMeta}>{trn(plan.lines.length, '{count} item', '{count} items')} · {tr('arrives in {eta}', { eta: formatEta(plan.deliveryTime) })}</Text>
         </View>
         <Text style={s.orderTotal}>{rupees(plan.total)}</Text>
       </View>
@@ -205,9 +206,9 @@ function StoreOrder({ plan }: { plan: StorePlan }) {
         <View key={l.product.id} style={s.line}>
           <ProductImage product={l.product} size={48} radius={12} />
           <Pressable style={{ flex: 1 }} onPress={() => useUi.getState().openProduct(l.product.id)}
-            accessibilityRole="button" accessibilityHint="Shows this item's price in every app">
+            accessibilityRole="button" accessibilityHint={tr('Shows this item’s price in every app')}>
             <Text style={s.lineName} numberOfLines={1}>{l.product.name}</Text>
-            <Text style={s.lineMeta}>{l.product.quantity} · {rupees(l.total)} · <Text style={s.compareLink}>compare</Text></Text>
+            <Text style={s.lineMeta}>{l.product.quantity} · {rupees(l.total)} · <Text style={s.compareLink}>{tr('compare')}</Text></Text>
           </Pressable>
           <QtyControl qty={l.quantity} onAdd={() => addToCart(l.product.id)} onRemove={() => removeFromCart(l.product.id)} />
         </View>
@@ -217,16 +218,16 @@ function StoreOrder({ plan }: { plan: StorePlan }) {
         <View style={s.freeTop}>
           <Truck size={14} color={plan.deliveryFee === 0 ? t.primary : t.textMuted} />
           <Text style={[s.freeText, plan.deliveryFee === 0 && { color: t.primary }]}>
-            {plan.deliveryFee === 0 ? 'Free delivery unlocked' : `Add ${rupees(plan.toFreeDelivery)} more for free delivery`}
+            {plan.deliveryFee === 0 ? tr('Free delivery unlocked') : tr('Add {amount} more for free delivery', { amount: rupees(plan.toFreeDelivery) })}
           </Text>
         </View>
         <View style={s.freeTrack}><View style={[s.freeFill, { width: `${progress * 100}%` }]} /></View>
       </View>
 
       <View style={s.fees}>
-        <FeeRow label="Items" value={rupees(plan.subtotal)} />
-        <FeeRow label="Delivery" value={plan.deliveryFee === 0 ? 'FREE' : rupees(plan.deliveryFee)} good={plan.deliveryFee === 0} />
-        <FeeRow label="Platform fee" value={rupees(plan.platformFee)} />
+        <FeeRow label={tr('Items')} value={rupees(plan.subtotal)} />
+        <FeeRow label={tr('Delivery')} value={plan.deliveryFee === 0 ? tr('FREE') : rupees(plan.deliveryFee)} good={plan.deliveryFee === 0} />
+        <FeeRow label={tr('Platform fee')} value={rupees(plan.platformFee)} />
       </View>
     </View>
   );

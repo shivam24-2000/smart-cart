@@ -9,6 +9,7 @@ import { STORE_BRAND, STORE_ICONS } from '../brand';
 import { STORES } from '../mockData';
 import { elevation, font, makeStyles, radius, space, useTheme } from '../theme';
 import type { StoreId } from '../types';
+import { tr } from '../i18n';
 
 // ─── PressableScale: subtle shrink on press (native-driver animation) ───────
 type PressableScaleProps = Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; scaleTo?: number };
@@ -72,7 +73,7 @@ export const Button = memo(function Button({
       {loading ? <ActivityIndicator color={color} /> : (
         <>
           {icon}
-          <Text style={[s.btnText, compact && s.btnTextCompact, { color }]} numberOfLines={1}>{label}</Text>
+          <Text style={[s.btnText, compact && s.btnTextCompact, { color }]} numberOfLines={compact ? 1 : 2}>{label}</Text>
           {iconRight}
         </>
       )}
@@ -125,7 +126,7 @@ export const StoreBadge = memo(function StoreBadge({ id, size = 24, dim }: { id:
         style={{ width: size, height: size }}
         contentFit="cover"
         cachePolicy="memory"
-        accessibilityLabel={`${STORES[id].name} logo`}
+        accessibilityLabel={tr('{store} logo', { store: STORES[id].name })}
       />
     </View>
   );
@@ -146,8 +147,8 @@ export const StoreLabel = memo(function StoreLabel({ id, size = 'small', muted }
 // ─── Estimate / live badge ─────────────────────────────────────────────────
 export const SourceBadge = memo(function SourceBadge({ source }: { source?: 'live' | 'estimate' }) {
   const s = useStyles();
-  if (source === 'live') return <Text style={[s.badge, s.badgeLive]}>● LIVE</Text>;
-  return <Text style={[s.badge, s.badgeEst]}>EST.</Text>;
+  if (source === 'live') return <Text style={[s.badge, s.badgeLive]}>{tr('● LIVE')}</Text>;
+  return <Text style={[s.badge, s.badgeEst]}>{tr('EST.')}</Text>;
 });
 
 // ─── Quantity stepper / add button ─────────────────────────────────────────
@@ -165,19 +166,19 @@ export const QtyControl = memo(function QtyControl({ qty, onAdd, onRemove, size 
   const icon = large ? 18 : 15;
   if (qty === 0) {
     return (
-      <PressableScale onPress={add} style={[s.addBtn, large && s.qtyLarge]} hitSlop={6} accessibilityLabel="Add to cart" scaleTo={0.92}>
+      <PressableScale onPress={add} style={[s.addBtn, large && s.qtyLarge]} hitSlop={6} accessibilityLabel={tr('Add to cart')} scaleTo={0.92}>
         <Plus size={icon} color={t.onPrimary} strokeWidth={3} />
-        <Text style={[s.addText, large && s.addTextLarge]}>ADD</Text>
+        <Text style={[s.addText, large && s.addTextLarge]}>{tr('ADD')}</Text>
       </PressableScale>
     );
   }
   return (
     <View style={[s.stepper, large && s.qtyLarge]}>
-      <Pressable onPress={remove} style={s.stepBtn} hitSlop={6} accessibilityLabel="Remove one">
+      <Pressable onPress={remove} style={s.stepBtn} hitSlop={6} accessibilityLabel={tr('Remove one')}>
         <Minus size={icon} color={t.primary} strokeWidth={3} />
       </Pressable>
       <Text style={[s.stepCount, large && s.addTextLarge]}>{qty}</Text>
-      <Pressable onPress={add} style={s.stepBtn} hitSlop={6} accessibilityLabel="Add one">
+      <Pressable onPress={add} style={s.stepBtn} hitSlop={6} accessibilityLabel={tr('Add one')}>
         <Plus size={icon} color={t.primary} strokeWidth={3} />
       </Pressable>
     </View>
@@ -225,7 +226,7 @@ const useStyles = makeStyles((t) => ({
   btnSecondary: { backgroundColor: t.surfaceAlt },
   btnGhost: { backgroundColor: 'transparent' },
   btnInk: { backgroundColor: t.ink },
-  btnText: { fontSize: 16, fontWeight: '700' },
+  btnText: { fontSize: 16, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   btnTextCompact: { fontSize: 13, fontWeight: '700' },
 
   chip: {

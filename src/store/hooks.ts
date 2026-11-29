@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import * as Haptics from 'expo-haptics';
 import { toast } from '../components/Toast';
+import { tr } from '../i18n';
 import { rupees } from '../lib/format';
 import { bestStoreFor, CartEntry, compareCart } from '../lib/optimizer';
 import { STORES } from '../mockData';
@@ -50,7 +51,7 @@ export function usePriceAlertWatcher() {
       if (best.price <= a.targetPrice) {
         fired.push(a.productId);
         if (fired.length === 1) {
-          toast(`Price drop: ${p.name} is ${rupees(best.price)} on ${STORES[best.storeId].name}`);
+          toast(tr('Price drop: {item} is {price} on {store}', { item: p.name, price: rupees(best.price), store: STORES[best.storeId].name }));
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         }
       }

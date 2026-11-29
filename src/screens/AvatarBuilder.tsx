@@ -9,6 +9,7 @@ import {
   AVATAR_OPTIONS, avatarSvg, DEFAULT_AVATAR, randomAvatar, type AvatarConfig, type AvatarPart,
 } from '../lib/avatar';
 import { elevation, font, makeStyles, radius, space, useTheme } from '../theme';
+import { tr } from '../i18n';
 
 const TABS: { part: AvatarPart; label: string; kind: 'shape' | 'color' }[] = [
   { part: 'skin', label: 'Skin', kind: 'color' },
@@ -59,9 +60,9 @@ function Builder({ initial, isNew, onClose, onSave }: { initial: AvatarConfig; i
 
   const close = () => {
     if (!dirty || (isNew && JSON.stringify(cfg) === JSON.stringify(initial))) return onClose();
-    Alert.alert('Discard this avatar?', 'Your changes haven’t been saved.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: onClose },
+    Alert.alert(tr('Discard this avatar?'), tr('Your changes haven’t been saved.'), [
+      { text: tr('Keep editing'), style: 'cancel' },
+      { text: tr('Discard'), style: 'destructive', onPress: onClose },
     ]);
   };
 
@@ -88,16 +89,16 @@ function Builder({ initial, isNew, onClose, onSave }: { initial: AvatarConfig; i
   return (
     <SafeAreaView style={s.screen} edges={['bottom']}>
       <View style={s.header}>
-        <Pressable onPress={close} hitSlop={10} accessibilityLabel="Close"><X size={22} color={t.text} /></Pressable>
-        <Text style={s.headerTitle}>{isNew ? 'Create your avatar' : 'Edit avatar'}</Text>
+        <Pressable onPress={close} hitSlop={10} accessibilityLabel={tr('Close')}><X size={22} color={t.text} /></Pressable>
+        <Text style={s.headerTitle}>{isNew ? tr('Create your avatar') : tr('Edit avatar')}</Text>
         <View style={{ width: 22 }} />
       </View>
 
       <View style={s.previewWrap}>
         <View style={s.preview}><SvgXml xml={preview} width={168} height={168} /></View>
-        <PressableScale onPress={surprise} style={s.surprise} accessibilityLabel="Random avatar">
+        <PressableScale onPress={surprise} style={s.surprise} accessibilityLabel={tr('Random avatar')}>
           <Shuffle size={15} color={t.primary} />
-          <Text style={s.surpriseText}>Surprise me</Text>
+          <Text style={s.surpriseText}>{tr('Surprise me')}</Text>
         </PressableScale>
       </View>
 
@@ -105,12 +106,12 @@ function Builder({ initial, isNew, onClose, onSave }: { initial: AvatarConfig; i
         {TABS.map((x) => (
           <Pressable key={x.part} onPress={() => setTab(x.part)} style={[s.tab, tab === x.part && s.tabOn]}
             accessibilityRole="tab" accessibilityState={{ selected: tab === x.part }}>
-            <Text style={[s.tabText, tab === x.part && s.tabTextOn]}>{x.label}</Text>
+            <Text style={[s.tabText, tab === x.part && s.tabTextOn]}>{tr(x.label)}</Text>
           </Pressable>
         ))}
       </ScrollView>
 
-      <Text style={s.selected}>{current.label}: <Text style={s.selectedValue}>{selectedLabel}</Text></Text>
+      <Text style={s.selected}>{tr(current.label)}: <Text style={s.selectedValue}>{selectedLabel ? tr(selectedLabel) : ''}</Text></Text>
 
       <ScrollView contentContainerStyle={s.options} style={{ flex: 1 }}>
         {current.kind === 'color' ? (
@@ -119,11 +120,11 @@ function Builder({ initial, isNew, onClose, onSave }: { initial: AvatarConfig; i
               const on = cfg[tab] === opt.value;
               return (
                 <Pressable key={opt.value} onPress={() => set(tab, opt.value)} style={s.swatchCell}
-                  accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={opt.label}>
+                  accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={tr(opt.label)}>
                   <View style={[s.swatch, { backgroundColor: `#${opt.value}` }, on && s.swatchOn]}>
                     {on && <Check size={18} color={isLight(opt.value) ? '#1F2937' : '#FFFFFF'} strokeWidth={3} />}
                   </View>
-                  <Text style={[s.optLabel, on && s.optLabelOn]} numberOfLines={1}>{opt.label}</Text>
+                  <Text style={[s.optLabel, on && s.optLabelOn]} numberOfLines={1}>{tr(opt.label)}</Text>
                 </Pressable>
               );
             })}
@@ -131,7 +132,7 @@ function Builder({ initial, isNew, onClose, onSave }: { initial: AvatarConfig; i
         ) : (
           <View style={s.grid}>
             {AVATAR_OPTIONS[tab].map((opt) => (
-              <OptionThumb key={opt.value} cfg={cfg} part={tab} value={opt.value} label={opt.label}
+              <OptionThumb key={opt.value} cfg={cfg} part={tab} value={opt.value} label={tr(opt.label)}
                 selected={cfg[tab] === opt.value} onPress={() => set(tab, opt.value)} />
             ))}
           </View>
@@ -140,7 +141,7 @@ function Builder({ initial, isNew, onClose, onSave }: { initial: AvatarConfig; i
 
       <View style={s.footer}>
         {error ? <Text style={s.error}>{error}</Text> : null}
-        <Button label={isNew ? 'Use this avatar' : 'Save avatar'} onPress={save} loading={saving} disabled={!dirty} />
+        <Button label={isNew ? tr('Use this avatar') : tr('Save avatar')} onPress={save} loading={saving} disabled={!dirty} />
       </View>
     </SafeAreaView>
   );

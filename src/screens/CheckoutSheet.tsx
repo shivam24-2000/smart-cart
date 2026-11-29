@@ -14,6 +14,7 @@ import { useUi } from '../store/ui';
 import { useUserStore } from '../store/user';
 import { font, makeStyles, radius, space, useTheme } from '../theme';
 import type { Order, StoreId } from '../types';
+import { tr } from '../i18n';
 
 export function CheckoutSheet() {
   const open = useUi((s) => s.checkoutOpen);
@@ -40,8 +41,8 @@ function Checkout({ onClose }: { onClose: () => void }) {
   if (!plan || plan.stores.length === 0) {
     return (
       <SafeAreaView style={s.screen}>
-        <Header onClose={onClose} title="Checkout" />
-        <Text style={[s.body, { padding: space.lg }]}>Your cart is empty.</Text>
+        <Header onClose={onClose} title={tr('Checkout')} />
+        <Text style={[s.body, { padding: space.lg }]}>{tr('Your cart is empty.')}</Text>
       </SafeAreaView>
     );
   }
@@ -54,7 +55,7 @@ function Checkout({ onClose }: { onClose: () => void }) {
     const line = sp.lines.find((l) => l.product.id === productId)!;
     const ok = await openInStore(sp.storeId, line.product);
     if (ok) setOpened((o) => ({ ...o, [`${sp.storeId}:${productId}`]: true }));
-    else toast(`Couldn’t open ${STORES[sp.storeId].name}`);
+    else toast(tr('Couldn’t open {store}', { store: STORES[sp.storeId].name }));
   };
 
   const markPlaced = (sp: StorePlan) => {
@@ -72,21 +73,21 @@ function Checkout({ onClose }: { onClose: () => void }) {
   };
 
   const finish = () => {
-    if (allPlaced && totalSaving > 0) toast(`Nice, you saved about ${rupees(totalSaving)} on this shop`);
-    else if (!allPlaced && placedCount > 0) toast('The rest of your items are still in your cart');
+    if (allPlaced && totalSaving > 0) toast(tr('Nice, you saved about {amount} on this shop', { amount: rupees(totalSaving) }));
+    else if (!allPlaced && placedCount > 0) toast(tr('The rest of your items are still in your cart'));
     useUi.getState().setPlanChoice(null);
     onClose();
   };
 
   return (
     <SafeAreaView style={s.screen} edges={['bottom']}>
-      <Header onClose={onClose} title={plan.stores.length > 1 ? `Place ${plan.stores.length} orders` : 'Place your order'} />
+      <Header onClose={onClose} title={plan.stores.length > 1 ? tr('Place {n} orders', { n: plan.stores.length }) : tr('Place your order')} />
       <View style={s.progressWrap}>
         <View style={s.progressTop}>
           <Text style={s.progressText}>
-            {allPlaced ? 'All done 🎉' : `${placedCount} of ${plan.stores.length} order${plan.stores.length > 1 ? 's' : ''} placed`}
+            {allPlaced ? tr('All done 🎉') : tr('{done} of {total} placed', { done: placedCount, total: plan.stores.length })}
           </Text>
-          {totalSaving > 0 && <Text style={s.progressSave}>Saving {rupees(totalSaving)}</Text>}
+          {totalSaving > 0 && <Text style={s.progressSave}>{tr('Saving {amount}', { amount: rupees(totalSaving) })}</Text>}
         </View>
         <View style={s.progressTrack}>
           <View style={[s.progressFill, { width: `${(placedCount / plan.stores.length) * 100}%` }]} />
@@ -97,14 +98,14 @@ function Checkout({ onClose }: { onClose: () => void }) {
           <View style={[s.info, s.guest]}>
             <Lock size={16} color={t.warning} />
             <Text style={[s.infoText, { color: t.warning }]}>
-              You’re not signed in, so these orders won’t be saved to your order history. Sign in from the Account tab to keep track of your savings.
+              {tr('You’re not signed in, so these orders won’t be saved to your order history. Sign in from the Account tab to keep track of your savings.')}
             </Text>
           </View>
         )}
         <View style={s.info}>
           <Info size={16} color={t.textMuted} />
           <Text style={s.infoText}>
-            Tap each item to open it in the store’s app and add it to your cart there. Pay in that app, then come back and mark the order placed.
+            {tr('Tap each item to open it in the store’s app and add it to your cart there. Pay in that app, then come back and mark the order placed.')}
           </Text>
         </View>
 
@@ -133,22 +134,22 @@ function Checkout({ onClose }: { onClose: () => void }) {
                 );
               })}
               {sp.deliveryFee > 0 && (
-                <Text style={s.lineMeta}>Includes {rupees(sp.deliveryFee)} delivery + {rupees(sp.platformFee)} platform fee</Text>
+                <Text style={s.lineMeta}>{tr('Includes {delivery} delivery + {platform} platform fee', { delivery: rupees(sp.deliveryFee), platform: rupees(sp.platformFee) })}</Text>
               )}
               {done ? (
                 <View style={s.doneRow}>
                   <CircleCheck size={18} color={t.primary} />
-                  <Text style={s.doneText}>Order placed on {STORES[sp.storeId].name}</Text>
+                  <Text style={s.doneText}>{tr('Order placed on {store}', { store: STORES[sp.storeId].name })}</Text>
                 </View>
               ) : (
-                <Button variant="secondary" label={`I’ve placed the ${STORES[sp.storeId].name} order`} onPress={() => markPlaced(sp)} />
+                <Button variant="secondary" label={tr('I’ve placed the {store} order', { store: STORES[sp.storeId].name })} onPress={() => markPlaced(sp)} />
               )}
             </View>
           );
         })}
       </ScrollView>
       <View style={s.footer}>
-        <Button label={allPlaced ? 'Done' : 'Finish later'} variant={allPlaced ? 'primary' : 'secondary'} onPress={finish} />
+        <Button label={allPlaced ? tr('Done') : tr('Finish later')} variant={allPlaced ? 'primary' : 'secondary'} onPress={finish} />
       </View>
     </SafeAreaView>
   );
@@ -160,7 +161,7 @@ function Header({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <View style={s.header}>
       <Text style={s.headerTitle}>{title}</Text>
-      <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close"><X size={22} color={t.text} /></Pressable>
+      <Pressable onPress={onClose} hitSlop={10} accessibilityLabel={tr('Close')}><X size={22} color={t.text} /></Pressable>
     </View>
   );
 }

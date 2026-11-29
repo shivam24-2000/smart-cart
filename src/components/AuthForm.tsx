@@ -10,6 +10,7 @@ import { makeStyles, radius, space, useTheme } from '../theme';
 import { OtpStep } from './Otp';
 import { toast } from './Toast';
 import { Button, Segmented } from './ui';
+import { tr } from '../i18n';
 
 type Method = 'phone' | 'email';
 type Step =
@@ -28,7 +29,7 @@ export function AuthForm() {
       <OtpStep
         channel="sms"
         sentTo={displayPhone(step.phone)}
-        backLabel="Change number"
+        backLabel={tr('Change number')}
         onBack={() => setStep({ kind: 'form' })}
         onResend={async () => {
           const { error } = await supabase.auth.signInWithOtp({ phone: toE164(step.phone) });
@@ -37,7 +38,7 @@ export function AuthForm() {
         onVerify={async (token) => {
           const { error } = await supabase.auth.verifyOtp({ phone: toE164(step.phone), token, type: 'sms' });
           if (error) return friendlyAuthError(error.message);
-          toast('Signed in');
+          toast(tr('Signed in'));
           return null; // the auth listener in App picks up the new session
         }}
       />
@@ -49,7 +50,7 @@ export function AuthForm() {
       <OtpStep
         channel="email"
         sentTo={step.email}
-        backLabel="Back to sign in"
+        backLabel={tr('Back to sign in')}
         onBack={() => setStep({ kind: 'form' })}
         onResend={async () => {
           const { error } = await supabase.auth.resend({ type: 'signup', email: step.email });
@@ -58,7 +59,7 @@ export function AuthForm() {
         onVerify={async (token) => {
           const { error } = await supabase.auth.verifyOtp({ email: step.email, token, type: 'signup' });
           if (error) return friendlyAuthError(error.message);
-          toast('Email verified. You’re signed in');
+          toast(tr('Email verified. You’re signed in'));
           return null;
         }}
       />
@@ -74,7 +75,7 @@ export function AuthForm() {
       <Segmented
         value={method}
         onChange={setMethod}
-        options={[{ value: 'phone', label: 'Mobile number' }, { value: 'email', label: 'Email' }]}
+        options={[{ value: 'phone', label: tr('Mobile number') }, { value: 'email', label: tr('Email') }]}
       />
       {method === 'phone'
         ? <PhoneForm onCodeSent={(phone) => setStep({ kind: 'verify-phone', phone })} />
@@ -94,7 +95,7 @@ function PhoneForm({ onCodeSent }: { onCodeSent: (tenDigits: string) => void }) 
 
   const send = async () => {
     setError('');
-    if (!digits) return setError('Enter a valid 10-digit mobile number.');
+    if (!digits) return setError(tr('Enter a valid 10-digit mobile number.'));
     setLoading(true);
     // Creates the account on first login; existing accounts with this verified number sign in
     const { error: err } = await supabase.auth.signInWithOtp({ phone: toE164(digits) });
@@ -124,11 +125,11 @@ function PhoneForm({ onCodeSent }: { onCodeSent: (tenDigits: string) => void }) 
           autoComplete="tel"
           maxLength={14}
           onSubmitEditing={send}
-          accessibilityLabel="Mobile number"
+          accessibilityLabel={tr('Mobile number')}
         />
       </View>
-      {error ? <Text style={s.error}>{error}</Text> : <Text style={s.hint}>We’ll text you a 6-digit code. New here? This creates your account.</Text>}
-      <Button label="Send code" onPress={send} loading={loading} disabled={!digits} />
+      {error ? <Text style={s.error}>{error}</Text> : <Text style={s.hint}>{tr('We’ll text you a 6-digit code. New here? This creates your account.')}</Text>}
+      <Button label={tr('Send code')} onPress={send} loading={loading} disabled={!digits} />
     </View>
   );
 }
@@ -148,9 +149,9 @@ function EmailForm({ onNeedsVerification }: { onNeedsVerification: (email: strin
   const submit = async () => {
     setError('');
     const e = email.trim();
-    if (!e || !password || (mode === 'signup' && !name.trim())) return setError('Please fill in all fields.');
-    if (!EMAIL_RE.test(e)) return setError('Enter a valid email address.');
-    if (mode === 'signup' && password.length < 6) return setError('Use at least 6 characters for your password.');
+    if (!e || !password || (mode === 'signup' && !name.trim())) return setError(tr('Please fill in all fields.'));
+    if (!EMAIL_RE.test(e)) return setError(tr('Enter a valid email address.'));
+    if (mode === 'signup' && password.length < 6) return setError(tr('Use at least 6 characters for your password.'));
     setLoading(true);
 
     if (mode === 'signup') {
@@ -184,32 +185,32 @@ function EmailForm({ onNeedsVerification }: { onNeedsVerification: (email: strin
       <View style={s.modeRow}>
         {(['signin', 'signup'] as const).map((m) => (
           <Pressable key={m} onPress={() => { setMode(m); setError(''); }} hitSlop={6} accessibilityRole="button" accessibilityState={{ selected: mode === m }}>
-            <Text style={[s.modeText, mode === m && s.modeTextOn]}>{m === 'signin' ? 'Sign in' : 'Create account'}</Text>
+            <Text style={[s.modeText, mode === m && s.modeTextOn]}>{m === 'signin' ? tr('Sign in') : tr('Create account')}</Text>
           </Pressable>
         ))}
       </View>
       {mode === 'signup' && (
-        <TextInput style={s.input} placeholder="Your name" placeholderTextColor={t.textSubtle}
+        <TextInput style={s.input} placeholder={tr('Your name')} placeholderTextColor={t.textSubtle}
           value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
       )}
       <View style={s.iconInput}>
         <Mail size={18} color={t.textMuted} />
-        <TextInput style={s.flexInput} placeholder="Email" placeholderTextColor={t.textSubtle}
+        <TextInput style={s.flexInput} placeholder={tr('Email')} placeholderTextColor={t.textSubtle}
           value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address"
-          autoComplete="email" textContentType="emailAddress" accessibilityLabel="Email" />
+          autoComplete="email" textContentType="emailAddress" accessibilityLabel={tr('Email')} />
       </View>
       <View>
-        <TextInput style={[s.input, { paddingRight: 44 }]} placeholder="Password" placeholderTextColor={t.textSubtle}
+        <TextInput style={[s.input, { paddingRight: 44 }]} placeholder={tr('Password')} placeholderTextColor={t.textSubtle}
           value={password} onChangeText={setPassword} secureTextEntry={!showPw}
-          textContentType={mode === 'signup' ? 'newPassword' : 'password'} onSubmitEditing={submit} accessibilityLabel="Password" />
+          textContentType={mode === 'signup' ? 'newPassword' : 'password'} onSubmitEditing={submit} accessibilityLabel={tr('Password')} />
         <Pressable style={s.eye} onPress={() => setShowPw((v) => !v)} hitSlop={10}
-          accessibilityLabel={showPw ? 'Hide password' : 'Show password'}>
+          accessibilityLabel={showPw ? tr('Hide password') : tr('Show password')}>
           {showPw ? <EyeOff size={18} color={t.textMuted} /> : <Eye size={18} color={t.textMuted} />}
         </Pressable>
       </View>
       {error ? <Text style={s.error}>{error}</Text> : null}
-      {mode === 'signup' && !error ? <Text style={s.hint}>We’ll email you a code to verify your address.</Text> : null}
-      <Button label={mode === 'signin' ? 'Sign in' : 'Create account'} onPress={submit} loading={loading} />
+      {mode === 'signup' && !error ? <Text style={s.hint}>{tr('We’ll email you a code to verify your address.')}</Text> : null}
+      <Button label={mode === 'signin' ? tr('Sign in') : tr('Create account')} onPress={submit} loading={loading} />
     </View>
   );
 }

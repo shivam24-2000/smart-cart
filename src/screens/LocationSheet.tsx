@@ -10,6 +10,7 @@ import { PINCODES } from '../mockData';
 import { useUi } from '../store/ui';
 import { useUserStore } from '../store/user';
 import { font, makeStyles, radius, space, useTheme } from '../theme';
+import { tr } from '../i18n';
 
 export function LocationSheet() {
   const open = useUi((s) => s.locationOpen);
@@ -36,7 +37,7 @@ function LocationPicker({ onClose }: { onClose: () => void }) {
     const changed = useUserStore.getState().location.code !== code;
     useUserStore.getState().setLocation({ code, city });
     onClose();
-    if (changed) toast(`Showing prices for ${code} · ${city.split(' (')[0]}`);
+    if (changed) toast(tr('Showing prices for {pincode} · {city}', { pincode: code, city: city.split(' (')[0] }));
   };
 
   const gps = async () => {
@@ -46,14 +47,14 @@ function LocationPicker({ onClose }: { onClose: () => void }) {
       const p = await detectPlace();
       pick(p.pincode, p.city);
     } catch (e: any) {
-      setError(e?.message ?? 'Couldn’t detect your location.');
+      setError(e?.message ?? tr('Couldn’t detect your location.'));
     } finally {
       setLocating(false);
     }
   };
 
   const manual = () => {
-    if (!/^\d{6}$/.test(pin)) return setError('Enter a 6-digit pincode.');
+    if (!/^\d{6}$/.test(pin)) return setError(tr('Enter a 6-digit pincode.'));
     const preset = PINCODES.find((p) => p.code === pin);
     pick(pin, preset?.city ?? `Pincode ${pin}`);
   };
@@ -61,29 +62,29 @@ function LocationPicker({ onClose }: { onClose: () => void }) {
   return (
     <SafeAreaView style={s.screen} edges={['bottom']}>
       <View style={s.header}>
-        <Text style={s.title}>Delivery location</Text>
-        <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close"><X size={22} color={t.text} /></Pressable>
+        <Text style={s.title}>{tr('Delivery location')}</Text>
+        <Pressable onPress={onClose} hitSlop={10} accessibilityLabel={tr('Close')}><X size={22} color={t.text} /></Pressable>
       </View>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <Text style={s.hint}>Prices and stock depend on where you are, so pick where your order will be delivered.</Text>
-        <Button variant="secondary" label="Use my current location" loading={locating}
+        <Text style={s.hint}>{tr('Prices and stock depend on where you are, so pick where your order will be delivered.')}</Text>
+        <Button variant="secondary" label={tr('Use my current location')} loading={locating}
           icon={<LocateFixed size={18} color={t.text} />} onPress={gps} />
 
         <View style={s.pinRow}>
           <TextInput style={s.input} value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, ''))}
-            placeholder="Enter pincode" placeholderTextColor={t.textSubtle} keyboardType="number-pad" maxLength={6}
+            placeholder={tr('Enter pincode')} placeholderTextColor={t.textSubtle} keyboardType="number-pad" maxLength={6}
             onSubmitEditing={manual} />
-          <Button compact label="Go" onPress={manual} style={{ height: 48, paddingHorizontal: space.xl }} />
+          <Button compact label={tr('Go')} onPress={manual} style={{ height: 48, paddingHorizontal: space.xl }} />
         </View>
         {error ? <Text style={s.error}>{error}</Text> : null}
 
-        <SectionTitle title="Saved addresses" action={
+        <SectionTitle title={tr('Saved addresses')} action={
           <Pressable onPress={() => setFormOpen(true)} hitSlop={8} style={s.inline}>
-            <Plus size={14} color={t.primary} /><Text style={s.link}>Add</Text>
+            <Plus size={14} color={t.primary} /><Text style={s.link}>{tr('Add')}</Text>
           </Pressable>
         } />
         <View style={s.list}>
-          {addresses.length === 0 && <Text style={[s.hint, { padding: space.lg }]}>No saved addresses yet.</Text>}
+          {addresses.length === 0 && <Text style={[s.hint, { padding: space.lg }]}>{tr('No saved addresses yet.')}</Text>}
           {addresses.map((a, i) => {
             const active = a.id === activeAddressId;
             return (
@@ -92,11 +93,11 @@ function LocationPicker({ onClose }: { onClose: () => void }) {
                   const changed = useUserStore.getState().location.code !== a.pincode;
                   useUserStore.getState().selectAddress(a.id);
                   onClose();
-                  if (changed) toast(`Delivering to ${a.label} · ${a.pincode}`);
+                  if (changed) toast(tr('Delivering to {label} · {pincode}', { label: tr(a.label), pincode: a.pincode }));
                 }}>
                 <MapPin size={18} color={active ? t.primary : t.textMuted} />
                 <View style={{ flex: 1 }}>
-                  <Text style={s.rowTitle}>{a.label} · {a.pincode}</Text>
+                  <Text style={s.rowTitle}>{tr(a.label)} · {a.pincode}</Text>
                   <Text style={s.rowSub} numberOfLines={1}>{a.addressLine}, {a.city}</Text>
                 </View>
                 {active && <Check size={18} color={t.primary} />}
@@ -105,13 +106,13 @@ function LocationPicker({ onClose }: { onClose: () => void }) {
           })}
         </View>
 
-        <SectionTitle title="Popular areas" />
+        <SectionTitle title={tr('Popular areas')} />
         <View style={s.list}>
           {PINCODES.map((p, i) => (
             <Pressable key={p.code} style={[s.row, i > 0 && s.divider]} onPress={() => pick(p.code, p.city)}>
               <View style={{ flex: 1 }}>
                 <Text style={s.rowTitle}>{p.city}</Text>
-                <Text style={s.rowSub}>{p.code} · live Blinkit prices supported</Text>
+                <Text style={s.rowSub}>{p.code} · {tr('live Blinkit prices supported')}</Text>
               </View>
               {location.code === p.code && !activeAddressId && <Check size={18} color={t.primary} />}
             </Pressable>

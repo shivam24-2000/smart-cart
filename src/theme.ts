@@ -113,8 +113,14 @@ export function useTheme(): Theme {
   return isDark ? dark : light;
 }
 
-/** Swap `fontWeight` for the matching Plus Jakarta Sans family on every text style. */
-function withFonts<T extends Record<string, any>>(styles: T): T {
+/**
+ * Swap `fontWeight` for the matching Plus Jakarta Sans family on every text style.
+ * Plus Jakarta Sans has no Indian scripts, so for those languages we keep the system
+ * font (which renders Devanagari, Tamil, Bengali… with proper weights) and leave
+ * `fontWeight` as is.
+ */
+function withFonts<T extends Record<string, any>>(styles: T, latin: boolean): T {
+  if (!latin) return styles;
   const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(styles)) {
     if (v && typeof v === 'object' && (v.fontSize !== undefined || v.fontWeight !== undefined) && !v.fontFamily) {
@@ -128,20 +134,25 @@ function withFonts<T extends Record<string, any>>(styles: T): T {
 }
 
 /**
- * Define theme-aware styles once; each theme's StyleSheet is built a single time
- * and reused, so components never create style objects while rendering.
+ * Define theme-aware styles once; each theme × script's StyleSheet is built a single
+ * time and reused, so components never create style objects while rendering.
  */
 type StyleMap = Parameters<typeof StyleSheet.create>[0];
 
 export function makeStyles<const T extends StyleMap>(factory: (t: Theme) => T) {
-  const cache = new Map<Theme, Readonly<T>>();
+  const cache = new Map<string, Readonly<T>>();
   return function useStyles(): Readonly<T> {
     const t = useTheme();
-    let s = cache.get(t);
+    const lang = useUserStore((st) => st.language);
+    const latin = LATIN_LANGS.has(lang);
+    const key = `${t.dark ? 'd' : 'l'}${latin ? 'L' : 'S'}`;
+    let s = cache.get(key);
     if (!s) {
-      s = StyleSheet.create(withFonts(factory(t)));
-      cache.set(t, s);
+      s = StyleSheet.create(withFonts(factory(t), latin));
+      cache.set(key, s);
     }
     return s;
   };
 }
+
+const LATIN_LANGS = new Set<string>(['en']);

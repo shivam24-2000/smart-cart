@@ -17,6 +17,7 @@ import { displayPhone, formatPhone, normalizeIndianPhone, toE164 } from '../lib/
 import { supabase } from '../supabase';
 import { AVATAR_COLORS, toSessionUser, useUserStore, type SessionUser } from '../store/user';
 import { elevation, font, makeStyles, radius, space, useTheme } from '../theme';
+import { tr } from '../i18n';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -58,14 +59,14 @@ function EditProfile({ user, onClose }: { user: SessionUser; onClose: () => void
     return null;
   };
   const removeAvatar = () =>
-    Alert.alert('Remove avatar?', 'Your initial will be shown instead. You can create a new avatar any time.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(tr('Remove avatar?'), tr('Your initial will be shown instead. You can create a new avatar any time.'), [
+      { text: tr('Cancel'), style: 'cancel' },
       {
-        text: 'Remove', style: 'destructive', onPress: async () => {
+        text: tr('Remove'), style: 'destructive', onPress: async () => {
           setRemovingAvatar(true);
           const err = await saveAvatar(null);
           setRemovingAvatar(false);
-          if (err) toast(err); else toast('Avatar removed');
+          if (err) toast(err); else toast(tr('Avatar removed'));
         },
       },
     ]);
@@ -77,16 +78,16 @@ function EditProfile({ user, onClose }: { user: SessionUser; onClose: () => void
 
   const close = () => {
     if (!detailsDirty && !busyFlow) return onClose();
-    Alert.alert('Discard changes?', 'Your edits haven’t been saved.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: onClose },
+    Alert.alert(tr('Discard changes?'), tr('Your edits haven’t been saved.'), [
+      { text: tr('Keep editing'), style: 'cancel' },
+      { text: tr('Discard'), style: 'destructive', onPress: onClose },
     ]);
   };
 
   const saveDetails = async () => {
-    if (trimmed.length < 2) return setNameError('Enter your name (at least 2 characters).');
-    if (trimmed.length > 50) return setNameError('Keep it under 50 characters.');
-    if (!FEATURES.phoneAuth && phone.trim() && !phoneDigits) return setPhoneError('Enter a valid 10-digit Indian mobile number.');
+    if (trimmed.length < 2) return setNameError(tr('Enter your name (at least 2 characters).'));
+    if (trimmed.length > 50) return setNameError(tr('Keep it under 50 characters.'));
+    if (!FEATURES.phoneAuth && phone.trim() && !phoneDigits) return setPhoneError(tr('Enter a valid 10-digit Indian mobile number.'));
     setSaving(true);
     const { data, error } = await supabase.auth.updateUser({
       data: {
@@ -104,7 +105,7 @@ function EditProfile({ user, onClose }: { user: SessionUser; onClose: () => void
     if (data.user) useUserStore.getState().setSession(toSessionUser(data.user));
     useUserStore.getState().setDisplayName(trimmed);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    toast('Profile updated');
+    toast(tr('Profile updated'));
   };
 
   const initial = (trimmed || user.email || 'S')[0]?.toUpperCase() ?? 'S';
@@ -112,8 +113,8 @@ function EditProfile({ user, onClose }: { user: SessionUser; onClose: () => void
   return (
     <SafeAreaView style={s.screen} edges={['bottom']}>
       <View style={s.header}>
-        <Pressable onPress={close} hitSlop={10} accessibilityLabel="Close"><X size={22} color={t.text} /></Pressable>
-        <Text style={s.headerTitle}>Edit profile</Text>
+        <Pressable onPress={close} hitSlop={10} accessibilityLabel={tr('Close')}><X size={22} color={t.text} /></Pressable>
+        <Text style={s.headerTitle}>{tr('Edit profile')}</Text>
         <View style={{ width: 22 }} />
       </View>
 
@@ -121,25 +122,25 @@ function EditProfile({ user, onClose }: { user: SessionUser; onClose: () => void
         <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
           <View style={s.avatarWrap}>
             <Pressable onPress={() => setBuilderOpen(true)} accessibilityRole="button"
-              accessibilityLabel={user.avatar ? 'Edit avatar' : 'Create avatar'}>
+              accessibilityLabel={user.avatar ? tr('Edit avatar') : tr('Create avatar')}>
               <UserAvatar size={96} avatar={user.avatar} initial={initial} color={color} />
               <View style={s.avatarBadge}><Pencil size={13} color="#FFFFFF" strokeWidth={2.5} /></View>
             </Pressable>
             <View style={s.avatarActions}>
-              <Button compact variant={user.avatar ? 'secondary' : 'primary'} label={user.avatar ? 'Edit avatar' : 'Create avatar'}
+              <Button compact variant={user.avatar ? 'secondary' : 'primary'} label={user.avatar ? tr('Edit avatar') : tr('Create avatar')}
                 icon={<Sparkles size={14} color={user.avatar ? t.text : t.onPrimary} />} onPress={() => setBuilderOpen(true)} />
               {user.avatar && (
-                <Button compact variant="ghost" label={removingAvatar ? 'Removing…' : 'Use initials'} onPress={removeAvatar} disabled={removingAvatar} />
+                <Button compact variant="ghost" label={removingAvatar ? tr('Removing…') : tr('Use initials')} onPress={removeAvatar} disabled={removingAvatar} />
               )}
             </View>
             {!user.avatar && (
               <>
-                <Text style={s.colorsLabel}>Or pick a colour for your initial</Text>
+                <Text style={s.colorsLabel}>{tr('Or pick a colour for your initial')}</Text>
                 <View style={s.colors}>
                   {AVATAR_COLORS.map((c) => (
                     <Pressable key={c} onPress={() => { Haptics.selectionAsync(); setColor(c); }} hitSlop={6}
                       style={[s.swatch, { backgroundColor: c }, c === color && s.swatchOn]}
-                      accessibilityRole="radio" accessibilityState={{ selected: c === color }} accessibilityLabel={`Initial colour ${c}`}>
+                      accessibilityRole="radio" accessibilityState={{ selected: c === color }} accessibilityLabel={tr('Initial colour {n}', { n: AVATAR_COLORS.indexOf(c) + 1 })}>
                       {c === color && <Check size={14} color="#FFFFFF" strokeWidth={3} />}
                     </Pressable>
                   ))}
@@ -149,20 +150,20 @@ function EditProfile({ user, onClose }: { user: SessionUser; onClose: () => void
           </View>
 
           <View style={s.card}>
-            <Field label="Name" error={nameError} value={name}
+            <Field label={tr('Name')} error={nameError} value={name}
               onChangeText={(v) => { setName(v); setNameError(''); }}
-              autoComplete="name" textContentType="name" maxLength={50} placeholder="Your name" />
+              autoComplete="name" textContentType="name" maxLength={50} placeholder={tr('Your name')} />
             {!FEATURES.phoneAuth && (
-              <Field label="Mobile number" hint="Optional" error={phoneError} value={phone}
+              <Field label={tr('Mobile number')} hint={tr('Optional')} error={phoneError} value={phone}
                 onChangeText={(v) => { setPhone(v); setPhoneError(''); }}
                 onBlur={() => { const d = normalizeIndianPhone(phone); if (d) setPhone(formatPhone(d)); }}
                 keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="98765 43210" maxLength={16} />
             )}
-            <Button label={detailsDirty ? 'Save changes' : 'No changes'} onPress={saveDetails} loading={saving} disabled={!detailsDirty} />
+            <Button label={detailsDirty ? tr('Save changes') : tr('No changes')} onPress={saveDetails} loading={saving} disabled={!detailsDirty} />
           </View>
 
-          <SectionTitle title={FEATURES.phoneAuth ? 'Contact' : 'Email'}
-            subtitle={FEATURES.phoneAuth ? 'Verified details can be used to sign in' : 'Used to sign in and to recover your account'} />
+          <SectionTitle title={FEATURES.phoneAuth ? tr('Contact') : tr('Email')}
+            subtitle={FEATURES.phoneAuth ? tr('Verified details can be used to sign in') : tr('Used to sign in and to recover your account')} />
           <View style={s.card}>
             {FEATURES.phoneAuth && (
               <>
@@ -175,7 +176,7 @@ function EditProfile({ user, onClose }: { user: SessionUser; onClose: () => void
 
           {user.email ? (
             <>
-              <SectionTitle title="Change password" subtitle="You’ll stay signed in on this phone" />
+              <SectionTitle title={tr('Change password')} subtitle={tr('You’ll stay signed in on this phone')} />
               <PasswordSection user={user} onDirty={setBusyFlow} />
             </>
           ) : null}
@@ -187,7 +188,7 @@ function EditProfile({ user, onClose }: { user: SessionUser; onClose: () => void
         onClose={() => setBuilderOpen(false)}
         onSave={async (cfg) => {
           const err = await saveAvatar(cfg);
-          if (!err) toast(user.avatar ? 'Avatar updated' : 'Looking good! Avatar saved');
+          if (!err) toast(user.avatar ? tr('Avatar updated') : tr('Looking good! Avatar saved'));
           return err;
         }}
       />
@@ -210,8 +211,8 @@ function PhoneSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
 
   const send = async () => {
     const d = normalizeIndianPhone(input);
-    if (!d) return setError('Enter a valid 10-digit mobile number.');
-    if (d === user.phone) return setError('That’s already your number.');
+    if (!d) return setError(tr('Enter a valid 10-digit mobile number.'));
+    if (d === user.phone) return setError(tr('That’s already your number.'));
     setLoading(true);
     const { error: err } = await supabase.auth.updateUser({ phone: toE164(d) });
     setLoading(false);
@@ -223,11 +224,11 @@ function PhoneSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
   if (mode === 'verify') {
     return (
       <View style={{ gap: space.md }}>
-        <Text style={s.rowLabel}>Verify mobile number</Text>
+        <Text style={s.rowLabel}>{tr('Verify mobile number')}</Text>
         <OtpStep
           channel="sms"
           sentTo={displayPhone(target)}
-          backLabel="Change number"
+          backLabel={tr('Change number')}
           onBack={() => setMode('enter')}
           onResend={async () => {
             const { error: err } = await supabase.auth.resend({ type: 'phone_change', phone: toE164(target) });
@@ -239,7 +240,7 @@ function PhoneSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
             await refreshSession(data.user);
             setMode('view');
             onDirty(false);
-            toast('Mobile number verified. You can now sign in with it');
+            toast(tr('Mobile number verified. You can now sign in with it'));
             return null;
           }}
         />
@@ -250,19 +251,19 @@ function PhoneSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
   if (mode === 'enter') {
     return (
       <View style={{ gap: space.md }}>
-        <Text style={s.rowLabel}>{user.phone ? 'New mobile number' : 'Add mobile number'}</Text>
+        <Text style={s.rowLabel}>{user.phone ? tr('New mobile number') : tr('Add mobile number')}</Text>
         <View style={[s.phoneRow, !!error && s.inputError]}>
           <Text style={s.prefix}>+91</Text>
           <View style={s.vdiv} />
           <TextInput style={s.phoneInput} value={input} onChangeText={(v) => { setInput(v); setError(''); }}
             placeholder="98765 43210" placeholderTextColor={t.textSubtle} keyboardType="phone-pad"
             textContentType="telephoneNumber" autoComplete="tel" maxLength={14} autoFocus onSubmitEditing={send}
-            accessibilityLabel="Mobile number" />
+            accessibilityLabel={tr('Mobile number')} />
         </View>
-        {error ? <Text style={s.error}>{error}</Text> : <Text style={s.note}>We’ll text a 6-digit code to confirm it’s yours.</Text>}
+        {error ? <Text style={s.error}>{error}</Text> : <Text style={s.note}>{tr('We’ll text a 6-digit code to confirm it’s yours.')}</Text>}
         <View style={s.btnRow}>
-          <Button variant="secondary" label="Cancel" onPress={cancel} style={{ flex: 1 }} />
-          <Button label="Send code" onPress={send} loading={loading} disabled={!normalizeIndianPhone(input)} style={{ flex: 1.4 }} />
+          <Button variant="secondary" label={tr('Cancel')} onPress={cancel} style={{ flex: 1 }} />
+          <Button label={tr('Send code')} onPress={send} loading={loading} disabled={!normalizeIndianPhone(input)} style={{ flex: 1.4 }} />
         </View>
       </View>
     );
@@ -271,13 +272,13 @@ function PhoneSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
   return (
     <ContactRow
       icon={<Smartphone size={18} color={t.textMuted} />}
-      label="Mobile number"
-      value={user.phone ? displayPhone(user.phone) : user.legacyPhone ? `${displayPhone(user.legacyPhone)} (not verified)` : 'Not added'}
+      label={tr('Mobile number')}
+      value={user.phone ? displayPhone(user.phone) : user.legacyPhone ? `${displayPhone(user.legacyPhone)} (${tr('not verified')})` : tr('Not added')}
       verified={user.phoneVerified}
       showStatus={!!user.phone || !!user.legacyPhone}
-      actionLabel={user.phone ? 'Change' : user.legacyPhone ? 'Verify' : 'Add'}
+      actionLabel={user.phone ? tr('Change') : user.legacyPhone ? tr('Verify') : tr('Add')}
       onAction={start}
-      pending={user.pendingPhone ? `Waiting for the code sent to ${displayPhone(user.pendingPhone)}` : null}
+      pending={user.pendingPhone ? tr('Waiting for the code sent to {phone}', { phone: displayPhone(user.pendingPhone) }) : null}
     />
   );
 }
@@ -297,8 +298,8 @@ function EmailSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
 
   const send = async () => {
     const e = input.trim().toLowerCase();
-    if (!EMAIL_RE.test(e)) return setError('Enter a valid email address.');
-    if (e === user.email.toLowerCase()) return setError('That’s already your email.');
+    if (!EMAIL_RE.test(e)) return setError(tr('Enter a valid email address.'));
+    if (e === user.email.toLowerCase()) return setError(tr('That’s already your email.'));
     setLoading(true);
     const { error: err } = await supabase.auth.updateUser({ email: e });
     setLoading(false);
@@ -310,11 +311,11 @@ function EmailSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
   if (mode === 'verify') {
     return (
       <View style={{ gap: space.md }}>
-        <Text style={s.rowLabel}>Verify email</Text>
+        <Text style={s.rowLabel}>{tr('Verify email')}</Text>
         <OtpStep
           channel="email"
           sentTo={target}
-          backLabel="Use a different email"
+          backLabel={tr('Use a different email')}
           onBack={() => setMode('enter')}
           onResend={async () => {
             const { error: err } = await supabase.auth.resend({ type: 'email_change', email: target });
@@ -328,7 +329,7 @@ function EmailSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
             onDirty(false);
             // With Supabase's "secure email change", the old address must confirm too
             const stillPending = !!(await supabase.auth.getUser()).data.user?.new_email;
-            toast(stillPending ? 'Confirmed. Now confirm from your old email too' : 'Email verified');
+            toast(stillPending ? tr('Confirmed. Now confirm from your old email too') : tr('Email verified'));
             return null;
           }}
         />
@@ -339,15 +340,15 @@ function EmailSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
   if (mode === 'enter') {
     return (
       <View style={{ gap: space.md }}>
-        <Text style={s.rowLabel}>{user.email ? 'New email' : 'Add email'}</Text>
+        <Text style={s.rowLabel}>{user.email ? tr('New email') : tr('Add email')}</Text>
         <TextInput style={[s.input, !!error && s.inputError]} value={input} onChangeText={(v) => { setInput(v); setError(''); }}
           placeholder="you@example.com" placeholderTextColor={t.textSubtle} keyboardType="email-address"
           autoCapitalize="none" autoComplete="email" textContentType="emailAddress" autoFocus onSubmitEditing={send}
-          accessibilityLabel="Email" />
-        {error ? <Text style={s.error}>{error}</Text> : <Text style={s.note}>We’ll email a 6-digit code to confirm it’s yours.</Text>}
+          accessibilityLabel={tr('Email')} />
+        {error ? <Text style={s.error}>{error}</Text> : <Text style={s.note}>{tr('We’ll email a 6-digit code to confirm it’s yours.')}</Text>}
         <View style={s.btnRow}>
-          <Button variant="secondary" label="Cancel" onPress={cancel} style={{ flex: 1 }} />
-          <Button label="Send code" onPress={send} loading={loading} disabled={!EMAIL_RE.test(input.trim())} style={{ flex: 1.4 }} />
+          <Button variant="secondary" label={tr('Cancel')} onPress={cancel} style={{ flex: 1 }} />
+          <Button label={tr('Send code')} onPress={send} loading={loading} disabled={!EMAIL_RE.test(input.trim())} style={{ flex: 1.4 }} />
         </View>
       </View>
     );
@@ -356,13 +357,13 @@ function EmailSection({ user, onDirty }: { user: SessionUser; onDirty: (v: boole
   return (
     <ContactRow
       icon={<Mail size={18} color={t.textMuted} />}
-      label="Email"
-      value={user.email || 'Not added'}
+      label={tr('Email')}
+      value={user.email || tr('Not added')}
       verified={user.emailVerified}
       showStatus={!!user.email}
-      actionLabel={user.email ? 'Change' : 'Add'}
+      actionLabel={user.email ? tr('Change') : tr('Add')}
       onAction={start}
-      pending={user.pendingEmail ? `Waiting for you to confirm ${user.pendingEmail}` : null}
+      pending={user.pendingEmail ? tr('Waiting for you to confirm {email}', { email: user.pendingEmail }) : null}
     />
   );
 }
@@ -388,11 +389,11 @@ function ContactRow({ icon, label, value, verified, showStatus, actionLabel, onA
       {showStatus && (
         verified ? (
           <View style={[s.status, s.statusOk]}>
-            <BadgeCheck size={13} color={t.primary} /><Text style={[s.statusText, { color: t.primary }]}>Verified</Text>
+            <BadgeCheck size={13} color={t.primary} /><Text style={[s.statusText, { color: t.primary }]}>{tr('Verified')}</Text>
           </View>
         ) : (
           <View style={[s.status, s.statusWarn]}>
-            <CircleAlert size={13} color={t.warning} /><Text style={[s.statusText, { color: t.warning }]}>Not verified</Text>
+            <CircleAlert size={13} color={t.warning} /><Text style={[s.statusText, { color: t.warning }]}>{tr('Not verified')}</Text>
           </View>
         )
       )}
@@ -417,40 +418,40 @@ function PasswordSection({ user, onDirty }: { user: SessionUser; onDirty: (v: bo
 
   const change = async () => {
     setError('');
-    if (!currentPw) return setError('Enter your current password.');
-    if (newPw.length < 6) return setError('New password must be at least 6 characters.');
-    if (newPw === currentPw) return setError('Choose a password different from your current one.');
-    if (newPw !== confirmPw) return setError('The new passwords don’t match.');
+    if (!currentPw) return setError(tr('Enter your current password.'));
+    if (newPw.length < 6) return setError(tr('New password must be at least 6 characters.'));
+    if (newPw === currentPw) return setError(tr('Choose a password different from your current one.'));
+    if (newPw !== confirmPw) return setError(tr('The new passwords don’t match.'));
     setBusy(true);
     // Re-check the current password so an unlocked phone isn't enough to take over the account
     const check = await supabase.auth.signInWithPassword({ email: user.email, password: currentPw });
     if (check.error) {
       setBusy(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      return setError('Your current password is incorrect.');
+      return setError(tr('Your current password is incorrect.'));
     }
     const { error: err } = await supabase.auth.updateUser({ password: newPw });
     setBusy(false);
     if (err) return setError(friendlyAuthError(err.message));
     setCurrentPw(''); setNewPw(''); setConfirmPw(''); onDirty(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    toast('Password changed');
+    toast(tr('Password changed'));
   };
 
   return (
     <View style={s.card}>
-      <Field label="Current password" value={currentPw} onChangeText={set(setCurrentPw)}
+      <Field label={tr('Current password')} value={currentPw} onChangeText={set(setCurrentPw)}
         secureTextEntry={!show} textContentType="password" autoComplete="current-password" />
-      <Field label="New password" hint="At least 6 characters" value={newPw} onChangeText={set(setNewPw)}
+      <Field label={tr('New password')} hint={tr('At least 6 characters')} value={newPw} onChangeText={set(setNewPw)}
         secureTextEntry={!show} textContentType="newPassword" autoComplete="new-password" />
-      <Field label="Confirm new password" value={confirmPw} onChangeText={set(setConfirmPw)}
+      <Field label={tr('Confirm new password')} value={confirmPw} onChangeText={set(setConfirmPw)}
         secureTextEntry={!show} textContentType="newPassword" autoComplete="new-password" onSubmitEditing={change} />
       <Pressable onPress={() => setShow((v) => !v)} style={s.showPw} hitSlop={8} accessibilityRole="button">
         {show ? <EyeOff size={16} color={t.textMuted} /> : <Eye size={16} color={t.textMuted} />}
-        <Text style={s.showPwText}>{show ? 'Hide passwords' : 'Show passwords'}</Text>
+        <Text style={s.showPwText}>{show ? tr('Hide passwords') : tr('Show passwords')}</Text>
       </Pressable>
       {error ? <Text style={s.error}>{error}</Text> : null}
-      <Button variant="secondary" label="Change password" onPress={change} loading={busy} disabled={!dirty} />
+      <Button variant="secondary" label={tr('Change password')} onPress={change} loading={busy} disabled={!dirty} />
     </View>
   );
 }

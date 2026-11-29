@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { deviceLanguage, type LangCode } from '../i18n/languages';
 import { sanitizeAvatar, type AvatarConfig } from '../lib/avatar';
 import { PINCODES } from '../mockData';
 import type { Location, Order, PriceAlert, SavedAddress } from '../types';
@@ -65,9 +66,16 @@ interface UserState {
   unclaimedOrders: Order[];
   alerts: PriceAlert[];
   themePref: ThemePref;
+  /** App language (defaults to the phone's language when supported). */
+  language: LangCode;
   legacyMigrated: boolean;
   onboarded: boolean;
   recentSearches: string[];
+  /**
+   * Account whose addresses/alerts/orders are currently mirrored on this device.
+   * null = the local data belongs to a guest (and is merged into the account at next sign-in).
+   */
+  syncedUserId: string | null;
 
   setSession: (s: SessionUser | null) => void;
   setDisplayName: (name: string) => void;
@@ -81,9 +89,12 @@ interface UserState {
   deleteAlert: (productId: string) => void;
   markAlertsFired: (productIds: string[]) => void;
   setThemePref: (p: ThemePref) => void;
+  setLanguage: (l: LangCode) => void;
   finishOnboarding: () => void;
   addRecentSearch: (q: string) => void;
   clearRecentSearches: () => void;
+  /** Remove the signed-out account's data from this device (it lives in the cloud). */
+  clearAccountData: () => void;
 }
 
 export const useUserStore = create<UserState>()(
@@ -98,9 +109,11 @@ export const useUserStore = create<UserState>()(
       unclaimedOrders: [],
       alerts: [],
       themePref: 'system',
+      language: deviceLanguage(),
       legacyMigrated: false,
       onboarded: false,
       recentSearches: [],
+      syncedUserId: null,
 
       setSession: (session) => {
         const { unclaimedOrders, ordersByUser } = get();
@@ -166,6 +179,7 @@ export const useUserStore = create<UserState>()(
         set({ alerts: get().alerts.map((a) => (ids.includes(a.productId) ? { ...a, isActive: false } : a)) }),
 
       setThemePref: (themePref) => set({ themePref }),
+      setLanguage: (language) => set({ language }),
       finishOnboarding: () => set({ onboarded: true }),
       addRecentSearch: (q) => {
         const term = q.trim();
@@ -174,6 +188,7 @@ export const useUserStore = create<UserState>()(
         set({ recentSearches: [term, ...rest].slice(0, 6) });
       },
       clearRecentSearches: () => set({ recentSearches: [] }),
+      clearAccountData: () => set({ addresses: [], activeAddressId: null, alerts: [], ordersByUser: {}, syncedUserId: null }),
     }),
     {
       name: 'smartcart-user-v2',

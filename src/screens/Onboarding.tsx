@@ -10,6 +10,8 @@ import { detectPlace } from '../lib/location';
 import { PINCODES, STORE_IDS } from '../mockData';
 import { useUserStore } from '../store/user';
 import { makeStyles, radius, space, useTheme } from '../theme';
+import { tr } from '../i18n';
+import { LanguageButton, LanguageSheet } from '../components/LanguageSheet';
 
 const SLIDES = [
   {
@@ -37,6 +39,7 @@ export function Onboarding() {
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [page, setPage] = useState(0);
   const last = SLIDES.length; // index of the location step
+  const [langOpen, setLangOpen] = useState(false);
 
   const go = (i: number) => {
     scroller.current?.scrollTo({ x: i * width, animated: true });
@@ -54,12 +57,16 @@ export function Onboarding() {
         <View style={s.dots}>
           {[...SLIDES, null].map((_, i) => <View key={i} style={[s.dot, i === page && s.dotOn]} />)}
         </View>
-        {page < last && (
-          <Pressable onPress={() => go(last)} hitSlop={12} accessibilityRole="button">
-            <Text style={s.skip}>Skip</Text>
-          </Pressable>
-        )}
+        <View style={s.topRight}>
+          <LanguageButton light onPress={() => setLangOpen(true)} />
+          {page < last && (
+            <Pressable onPress={() => go(last)} hitSlop={12} accessibilityRole="button">
+              <Text style={s.skip}>{tr('Skip')}</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
+      <LanguageSheet visible={langOpen} onClose={() => setLangOpen(false)} />
 
       <ScrollView
         ref={scroller}
@@ -81,8 +88,8 @@ export function Onboarding() {
                 <View style={s.iconRing}><Icon size={56} color="#FFFFFF" strokeWidth={1.8} /></View>
               )}
             </View>
-            <Text style={s.title}>{title}</Text>
-            <Text style={s.body}>{body}</Text>
+            <Text style={s.title}>{tr(title)}</Text>
+            <Text style={s.body}>{tr(body)}</Text>
           </View>
         ))}
         <View style={[s.slide, { width }]}>
@@ -94,7 +101,7 @@ export function Onboarding() {
         <View style={[s.footer, { paddingBottom: insets.bottom + space.lg }]}>
           <Button
             variant="ink"
-            label={page === last - 1 ? 'Set my location' : 'Next'}
+            label={page === last - 1 ? tr('Set my location') : tr('Next')}
             onPress={() => go(page + 1)}
             iconRight={<ArrowRight size={18} color={t.onInk} />}
           />
@@ -126,48 +133,48 @@ function LocationStep() {
       const p = await detectPlace();
       finish({ code: p.pincode, city: p.city });
     } catch (e: any) {
-      setError(e?.message ?? 'Couldn’t detect your location.');
+      setError(e?.message ?? tr('Couldn’t detect your location.'));
     } finally {
       setLocating(false);
     }
   };
 
   const manual = () => {
-    if (!/^\d{6}$/.test(pin)) return setError('Enter a 6-digit pincode.');
+    if (!/^\d{6}$/.test(pin)) return setError(tr('Enter a 6-digit pincode.'));
     finish({ code: pin, city: PINCODES.find((p) => p.code === pin)?.city ?? `Pincode ${pin}` });
   };
 
   return (
     <ScrollView contentContainerStyle={[s.locWrap, { paddingBottom: insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled">
       <View style={s.iconRingSmall}><MapPin size={32} color="#FFFFFF" /></View>
-      <Text style={s.title}>Where should we{'\n'}deliver?</Text>
-      <Text style={s.body}>Prices and stock change by area, so we compare for your pincode.</Text>
+      <Text style={s.title}>{tr('Where should we\ndeliver?')}</Text>
+      <Text style={s.body}>{tr('Prices and stock change by area, so we compare for your pincode.')}</Text>
 
-      <Button variant="ink" label="Use my current location" loading={locating} onPress={gps}
+      <Button variant="ink" label={tr('Use my current location')} loading={locating} onPress={gps}
         icon={<LocateFixed size={18} color={t.onInk} />} style={{ marginTop: space.xl }} />
 
-      <View style={s.orRow}><View style={s.orLine} /><Text style={s.orText}>or</Text><View style={s.orLine} /></View>
+      <View style={s.orRow}><View style={s.orLine} /><Text style={s.orText}>{tr('or')}</Text><View style={s.orLine} /></View>
 
       <View style={s.pinRow}>
         <TextInput
           style={[s.pinInput, pin ? s.pinInputFilled : null]}
           value={pin}
           onChangeText={(v) => { setPin(v.replace(/\D/g, '')); setError(''); }}
-          placeholder="Enter pincode"
+          placeholder={tr('Enter pincode')}
           placeholderTextColor="rgba(255,255,255,0.6)"
           keyboardType="number-pad"
           maxLength={6}
           onSubmitEditing={manual}
           returnKeyType="done"
-          accessibilityLabel="Pincode"
+          accessibilityLabel={tr('Pincode')}
         />
-        <PressableScale onPress={manual} style={[s.pinGo, pin.length === 6 && s.pinGoReady]} accessibilityLabel="Use this pincode">
+        <PressableScale onPress={manual} style={[s.pinGo, pin.length === 6 && s.pinGoReady]} accessibilityLabel={tr('Use this pincode')}>
           <ArrowRight size={20} color={pin.length === 6 ? t.heroFrom : '#FFFFFF'} />
         </PressableScale>
       </View>
       {error ? <Text style={s.error}>{error}</Text> : null}
 
-      <Text style={s.popular}>POPULAR AREAS</Text>
+      <Text style={s.popular}>{tr('POPULAR AREAS')}</Text>
       <View style={s.areaGrid}>
         {PINCODES.map((p) => {
           const on = (chosen ?? current).code === p.code && !!chosen;
@@ -191,6 +198,7 @@ const useStyles = makeStyles((t) => ({
   dots: { flexDirection: 'row', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.35)' },
   dotOn: { width: 24, backgroundColor: '#FFFFFF' },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
   skip: { fontSize: 15, fontWeight: '700', color: 'rgba(255,255,255,0.9)' },
 
   slide: { flex: 1, paddingHorizontal: space.xl, justifyContent: 'center' },

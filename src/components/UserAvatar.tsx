@@ -2,6 +2,7 @@ import React, { memo, useMemo } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { avatarSvg, type AvatarConfig } from '../lib/avatar';
+import { tr } from '../i18n';
 
 interface Props {
   size: number;
@@ -18,14 +19,14 @@ export const UserAvatar = memo(function UserAvatar({ size, avatar, initial, colo
   const circle = { width: size, height: size, borderRadius: size / 2, overflow: 'hidden' as const };
   if (xml) {
     return (
-      <View style={[circle, style]} accessibilityRole="image" accessibilityLabel="Your avatar">
+      <View style={[circle, style]} accessibilityRole="image" accessibilityLabel={tr('Your avatar')}>
         <SvgXml xml={xml} width={size} height={size} />
       </View>
     );
   }
   return (
     <View style={[circle, { backgroundColor: color, alignItems: 'center', justifyContent: 'center' }, style]}
-      accessibilityRole="image" accessibilityLabel={`Initial ${initial}`}>
+      accessibilityRole="image" accessibilityLabel={tr('Initial {letter}', { letter: initial })}>
       <Text style={{ color: '#FFFFFF', fontSize: size * 0.42, fontFamily: 'PlusJakartaSans_800ExtraBold' }}>{initial}</Text>
     </View>
   );

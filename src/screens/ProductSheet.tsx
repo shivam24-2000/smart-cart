@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { toast } from '../components/Toast';
 import { Button, Chip, QtyControl, SourceBadge, StoreBadge, StoreLabel } from '../components/ui';
 import { ProductImage } from '../components/ProductImage';
-import { rupees, timeAgo } from '../lib/format';
+import { formatEta, rupees, timeAgo } from '../lib/format';
 import { openInStore } from '../lib/handoff';
 import { bestStoreFor, priceSpread } from '../lib/optimizer';
 import { STORE_IDS, STORES } from '../mockData';
@@ -16,6 +16,7 @@ import { useCatalogStore } from '../store/catalog';
 import { useUi } from '../store/ui';
 import { useUserStore } from '../store/user';
 import { elevation, font, makeStyles, radius, space, useTheme } from '../theme';
+import { tr } from '../i18n';
 
 export function ProductSheet() {
   const productId = useUi((s) => s.productId);
@@ -45,7 +46,7 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
     return (
       <SafeAreaView style={s.screen}>
         <Pressable onPress={onClose} style={s.close} hitSlop={10}><X size={22} color={t.text} /></Pressable>
-        <Text style={[s.name, { padding: space.xl }]}>This product isn’t available here.</Text>
+        <Text style={[s.name, { padding: space.xl }]}>{tr('This product isn’t available here.')}</Text>
       </SafeAreaView>
     );
   }
@@ -56,22 +57,22 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
   const submitCustom = () => {
     const v = parseInt(customAlert, 10);
-    if (!v || v <= 0) return toast('Enter a price in rupees');
-    if (v >= best.price) return toast(`It’s already ${rupees(best.price)}. Pick a lower price`);
+    if (!v || v <= 0) return toast(tr('Enter a price in rupees'));
+    if (v >= best.price) return toast(tr('It’s already {price}. Pick a lower price', { price: rupees(best.price) }));
     setAlert(v);
     setCustomAlert('');
   };
 
   const setAlert = (target: number) => {
     useUserStore.getState().upsertAlert({ productId: id, productName: product.name, targetPrice: target });
-    toast(`We’ll tell you when it’s ${rupees(target)} or less`);
+    toast(tr('We’ll tell you when it’s {price} or less', { price: rupees(target) }));
   };
 
   return (
     <SafeAreaView style={s.screen} edges={['bottom']}>
       <View style={s.header}>
-        <Text style={s.headerTitle}>Price comparison</Text>
-        <Pressable onPress={onClose} style={s.close} hitSlop={10} accessibilityLabel="Close">
+        <Text style={s.headerTitle}>{tr('Price comparison')}</Text>
+        <Pressable onPress={onClose} style={s.close} hitSlop={10} accessibilityLabel={tr('Close')}>
           <X size={22} color={t.text} />
         </Pressable>
       </View>
@@ -80,7 +81,7 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <View style={s.hero}>
           <ProductImage product={product} size="100%" radius={24} />
-          {saving > 0 && <View style={s.heroSave}><Text style={s.heroSaveText}>Save up to {rupees(saving)}</Text></View>}
+          {saving > 0 && <View style={s.heroSave}><Text style={s.heroSaveText}>{tr('Save up to {amount}', { amount: rupees(saving) })}</Text></View>}
         </View>
         <View style={{ gap: 4 }}>
           <Text style={s.brand}>{product.brand.toUpperCase()} · {product.quantity}</Text>
@@ -89,23 +90,23 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
         <LinearGradient colors={[t.heroFrom, t.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.summary}>
           <View style={{ flex: 1 }}>
-            <Text style={s.summaryLabel}>CHEAPEST RIGHT NOW</Text>
+            <Text style={s.summaryLabel}>{tr('CHEAPEST RIGHT NOW')}</Text>
             <Text style={s.summaryPrice}>{product.stores[best.storeId].source === 'live' ? '' : '~'}{rupees(best.price)}</Text>
             <Text style={s.summarySave}>
-              on {STORES[best.storeId].name}{saving > 0 ? ` · ${rupees(max)} at the priciest app` : ''}
+              {tr('on {store}', { store: STORES[best.storeId].name })}{saving > 0 ? ' · ' + tr('{price} at the priciest app', { price: rupees(max) }) : ''}
             </Text>
           </View>
           <View style={{ alignItems: 'center', gap: 8 }}>
             <View style={s.summaryBadge}><StoreBadge id={best.storeId} size={44} /></View>
             <Pressable onPress={() => openInStore(best.storeId, product)} style={s.openBest} hitSlop={6}
-              accessibilityRole="link" accessibilityLabel={`Open in ${STORES[best.storeId].name}`}>
-              <Text style={s.openBestText}>Open</Text>
+              accessibilityRole="link" accessibilityLabel={tr('Open in {store}', { store: STORES[best.storeId].name })}>
+              <Text style={s.openBestText}>{tr('Open')}</Text>
               <ExternalLink size={12} color={t.heroFrom} />
             </Pressable>
           </View>
         </LinearGradient>
 
-        <Text style={s.sectionTitle}>All prices</Text>
+        <Text style={s.sectionTitle}>{tr('All prices')}</Text>
         <View style={s.table}>
           {rows.map((r, i) => (
             <View key={r.sid} style={[s.storeRow, i > 0 && s.divider]}>
@@ -115,8 +116,8 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   <SourceBadge source={r.source} />
                 </View>
                 <Text style={s.storeMeta}>
-                  {r.inStock ? r.deliveryTime : 'Out of stock'}
-                  {r.source === 'live' && r.updatedAt ? ` · checked ${timeAgo(r.updatedAt)}` : ''}
+                  {r.inStock ? formatEta(r.deliveryTime) : tr('Out of stock')}
+                  {r.source === 'live' && r.updatedAt ? ' · ' + tr('checked {time}', { time: timeAgo(r.updatedAt) }) : ''}
                 </Text>
               </View>
               <View style={s.priceCol}>
@@ -129,7 +130,7 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
                 onPress={() => openInStore(r.sid, product)}
                 style={s.open}
                 hitSlop={8}
-                accessibilityLabel={`Open in ${STORES[r.sid].name}`}
+                accessibilityLabel={tr('Open in {store}', { store: STORES[r.sid].name })}
               >
                 <ExternalLink size={18} color={t.textMuted} />
               </Pressable>
@@ -137,20 +138,20 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
           ))}
         </View>
         <Text style={s.footnote}>
-          LIVE prices are read from the store for your area. EST. prices are modelled and may differ, so check in the app before you pay.
+          {tr('LIVE prices are read from the store for your area. EST. prices are modelled and may differ, so check in the app before you pay.')}
         </Text>
 
         <View style={s.alertBox}>
           {alert ? (
             <View style={s.inline}>
               <Bell size={18} color={t.primary} />
-              <Text style={[s.alertText, { flex: 1 }]}>Alert set for {rupees(alert.targetPrice)} or less</Text>
-              <Button compact variant="secondary" label="Remove" icon={<BellOff size={14} color={t.text} />}
+              <Text style={[s.alertText, { flex: 1 }]}>{tr('Alert set for {price} or less', { price: rupees(alert.targetPrice) })}</Text>
+              <Button compact variant="secondary" label={tr('Remove')} icon={<BellOff size={14} color={t.text} />}
                 onPress={() => useUserStore.getState().deleteAlert(id)} />
             </View>
           ) : (
             <>
-              <Text style={s.alertText}>Tell me when it drops to</Text>
+              <Text style={s.alertText}>{tr('Tell me when it drops to')}</Text>
               <View style={s.alertChips}>
                 {alertTargets.map((v) => <Chip key={v} label={rupees(v)} active={false} onPress={() => setAlert(v)} />)}
               </View>
@@ -159,16 +160,16 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
                 <TextInput
                   value={customAlert}
                   onChangeText={(v) => setCustomAlert(v.replace(/\D/g, ''))}
-                  placeholder="Or enter your own price"
+                  placeholder={tr('Or enter your own price')}
                   placeholderTextColor={t.textSubtle}
                   keyboardType="number-pad"
                   maxLength={5}
                   style={s.customInput}
                   onSubmitEditing={submitCustom}
                   returnKeyType="done"
-                  accessibilityLabel="Custom alert price"
+                  accessibilityLabel={tr('Custom alert price')}
                 />
-                {customAlert ? <Button compact label="Set" onPress={submitCustom} /> : null}
+                {customAlert ? <Button compact label={tr('Set')} onPress={submitCustom} /> : null}
               </View>
             </>
           )}
@@ -178,8 +179,8 @@ function ProductDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
       <View style={s.footer}>
         <View style={{ flex: 1 }}>
-          <Text style={s.footerLabel}>{qty > 0 ? 'In your cart' : 'Add to compare in cart'}</Text>
-          {qty > 0 && <Text style={s.footerValue}>{rupees(best.price * qty)} at best price</Text>}
+          <Text style={s.footerLabel}>{qty > 0 ? tr('In your cart') : tr('Add to compare in cart')}</Text>
+          {qty > 0 && <Text style={s.footerValue}>{tr('{price} at best price', { price: rupees(best.price * qty) })}</Text>}
         </View>
         <QtyControl size="large" qty={qty}
           onAdd={() => addToCart(id, { quiet: true })}

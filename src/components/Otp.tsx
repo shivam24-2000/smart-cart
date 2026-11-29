@@ -4,6 +4,7 @@ import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useCooldown } from '../lib/useCooldown';
 import { makeStyles, radius, space, useTheme } from '../theme';
 import { Button } from './ui';
+import { tr } from '../i18n';
 
 const LENGTH = 6;
 
@@ -29,7 +30,7 @@ export function OtpInput({ value, onChange, onComplete, error, autoFocus = true 
   };
 
   return (
-    <Pressable onPress={() => ref.current?.focus()} style={s.otpRow} accessibilityLabel="Verification code">
+    <Pressable onPress={() => ref.current?.focus()} style={s.otpRow} accessibilityLabel={tr('Verification code')}>
       {Array.from({ length: LENGTH }).map((_, i) => {
         const active = focused && (i === value.length || (i === LENGTH - 1 && value.length === LENGTH));
         return (
@@ -51,7 +52,7 @@ export function OtpInput({ value, onChange, onComplete, error, autoFocus = true 
         autoFocus={autoFocus}
         caretHidden
         style={s.hiddenInput}
-        accessibilityLabel="Enter the 6-digit code"
+        accessibilityLabel={tr('Enter the 6-digit code')}
       />
     </Pressable>
   );
@@ -99,28 +100,28 @@ export function OtpStep({ sentTo, channel, onVerify, onResend, onBack, backLabel
     if (err) return setError(err);
     cooldown.start();
     setCode('');
-    setInfo(channel === 'sms' ? 'New code sent by SMS.' : 'New code sent. Check your inbox and spam folder.');
+    setInfo(channel === 'sms' ? tr('New code sent by SMS.') : tr('New code sent. Check your inbox and spam folder.'));
   };
 
   return (
     <View style={{ gap: space.md }}>
       <Text style={s.sent}>
-        Enter the 6-digit code we {channel === 'sms' ? 'texted' : 'emailed'} to <Text style={s.sentTo}>{sentTo}</Text>
+        {channel === 'sms' ? tr('Enter the 6-digit code we texted to') : tr('Enter the 6-digit code we emailed to')} <Text style={s.sentTo}>{sentTo}</Text>
       </Text>
       <OtpInput value={code} onChange={(v) => { setCode(v); setError(''); }} onComplete={verify} error={!!error} />
       {error ? <Text style={s.error}>{error}</Text> : null}
       {info ? <Text style={s.info}>{info}</Text> : null}
-      <Button label="Verify" onPress={() => verify()} loading={busy} disabled={code.length !== LENGTH} />
+      <Button label={tr('Verify')} onPress={() => verify()} loading={busy} disabled={code.length !== LENGTH} />
       <View style={s.footRow}>
         <Pressable onPress={onBack} hitSlop={8} accessibilityRole="button">
           <Text style={s.link}>{backLabel}</Text>
         </Pressable>
         {cooldown.ready ? (
           <Pressable onPress={resend} hitSlop={8} accessibilityRole="button">
-            <Text style={s.link}>Resend code</Text>
+            <Text style={s.link}>{tr('Resend code')}</Text>
           </Pressable>
         ) : (
-          <Text style={[s.muted, { color: t.textSubtle }]}>Resend in 0:{String(cooldown.left).padStart(2, '0')}</Text>
+          <Text style={[s.muted, { color: t.textSubtle }]}>{tr('Resend in {time}', { time: `0:${String(cooldown.left).padStart(2, '0')}` })}</Text>
         )}
       </View>
     </View>

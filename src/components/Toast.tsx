@@ -3,6 +3,7 @@ import { Animated, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { makeStyles, radius, space } from '../theme';
+import { tr } from '../i18n';
 
 interface ToastOptions {
   /** Optional button, e.g. "Undo" or "View cart". */
@@ -69,7 +70,7 @@ export function ToastHost() {
             <Text style={s.actionText}>{options.action.label}</Text>
           </Pressable>
         ) : (
-          <Pressable onPress={hide} hitSlop={10} accessibilityLabel="Dismiss"><Text style={s.dismiss}>✕</Text></Pressable>
+          <Pressable onPress={hide} hitSlop={10} accessibilityLabel={tr('Dismiss')}><Text style={s.dismiss}>✕</Text></Pressable>
         )}
       </View>
     </Animated.View>
